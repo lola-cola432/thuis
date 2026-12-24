@@ -107,6 +107,8 @@ def bedienen(apk):
     # Het startscherm moet zonder internet werken.
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
+    # De nep-tv heeft ook nog een kabel. Die leidt nu naar een dood adres.
+    shell("settings", "put", "global", "http_proxy", "127.0.0.1:9")
     shell("logcat", "-c")
     print("eerste keer openen:", start(), "ms")
     staat_er("Aanpassen")

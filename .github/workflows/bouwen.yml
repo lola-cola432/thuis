@@ -69,6 +69,28 @@ jobs:
           name: fotos-nep-tv
           path: fotos
 
+  # Schermfoto's van de nep-tv, om zelf na te kijken. Staan los van de echte versies.
+  fotos:
+    if: always() && github.event_name == 'push'
+    needs: nep-tv
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fotos-nep-tv
+          path: fotos
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view testfotos > /dev/null 2>&1 || gh release create testfotos --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Testfoto's (geen app)" --notes "Schermfoto's van de laatste test in een nep-tv."
+          (cd fotos && zip -q ../nep-tv.zip ./*)
+          gh release upload testfotos nep-tv.zip --clobber
+
   uitbrengen:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [testen, nep-tv]
