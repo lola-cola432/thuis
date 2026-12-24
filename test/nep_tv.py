@@ -1,0 +1,232 @@
+"""Bedient Thuis in een nep-tv, met de knoppen van een afstandsbediening.
+
+    python3 test/nep_tv.py bedienen thuis.apk
+    python3 test/nep_tv.py bijwerken thuis-oud.apk NIEUW_NUMMER
+
+Schermfoto's komen in de map fotos.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APP = "nl.thuis.app"
+OK, LINKS, RECHTS, OP, NEER, TERUG = (
+    "DPAD_CENTER", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_UP", "DPAD_DOWN", "BACK")
+os.makedirs("fotos", exist_ok=True)
+
+
+def adb(*wat):
+    r = subprocess.run(["adb", *wat], capture_output=True, timeout=120)
+    if r.returncode:
+        stop(f"adb {wat[0]}: {(r.stdout + r.stderr).decode(errors='replace').strip()}")
+    return r.stdout
+
+
+def shell(*wat):
+    r = subprocess.run(["adb", "shell", *wat], capture_output=True, timeout=120)
+    return r.stdout.decode(errors="replace")
+
+
+def foto(naam):
+    r = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60)
+    with open(f"fotos/{naam}.png", "wb") as f:
+        f.write(r.stdout)
+
+
+def stop(waarom):
+    subprocess.run("adb exec-out screencap -p > fotos/FOUT.png", shell=True)
+    print(shell("logcat", "-d", "-t", "400", "AndroidRuntime:E", "ActivityTaskManager:I", "PackageInstaller:V", "*:S"))
+    sys.exit(f"FOUT: {waarom}")
+
+
+def scherm():
+    """Alles wat er op het scherm staat: (tekst, gekozen, pakket)."""
+    for _ in range(4):
+        shell("uiautomator", "dump", "/sdcard/ui.xml")
+        r = subprocess.run(["adb", "exec-out", "cat", "/sdcard/ui.xml"], capture_output=True, timeout=60)
+        try:
+            return [(n.get("text") or n.get("content-desc") or "", n.get("focused") == "true", n.get("package"))
+                    for n in ET.fromstring(r.stdout).iter("node")]
+        except ET.ParseError:
+            time.sleep(1)
+    return []
+
+
+def gekozen():
+    return next((t for t, f, _ in scherm() if f), None)
+
+
+def wacht(test, wat, seconden=30):
+    einde = time.time() + seconden
+    while time.time() < einde:
+        uitkomst = test()
+        if uitkomst:
+            print("goed:", wat)
+            return uitkomst
+        time.sleep(.5)
+    stop(f"{wat}. Op het scherm: {[t for t, _, _ in scherm() if t]}")
+
+
+def staat_er(tekst, seconden=30):
+    wacht(lambda: any(tekst in t for t, _, _ in scherm()), f"'{tekst}' staat er", seconden)
+
+
+def is_gekozen(tekst):
+    wacht(lambda: (gekozen() or "").startswith(tekst), f"'{tekst}' is gekozen", 10)
+
+
+def druk(*knoppen, lang=False):
+    for knop in knoppen:
+        shell("input", "keyevent", *(["--longpress"] if lang else []), knop)
+        time.sleep(.4)
+
+
+def voorop():
+    m = re.search(r"mCurrentFocus=.*? ([\w.]+)/", shell("dumpsys", "window"))
+    return m.group(1) if m else ""
+
+
+def start():
+    uit = shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
+                "-c", "android.intent.category.LEANBACK_LAUNCHER", "-n", f"{APP}/.MainActivity")
+    wacht(lambda: voorop() == APP, "Thuis staat open")
+    m = re.search(r"TotalTime: (\d+)", uit)
+    return int(m.group(1)) if m else -1
+
+
+def nummer():
+    m = re.search(r"versionCode=(\d+)", shell("dumpsys", "package", APP))
+    return int(m.group(1)) if m else 0
+
+
+def bedienen(apk):
+    adb("install", "-r", apk)
+    # Het startscherm moet zonder internet werken.
+    shell("svc", "wifi", "disable")
+    shell("svc", "data", "disable")
+    shell("logcat", "-c")
+    print("eerste keer openen:", start(), "ms")
+    staat_er("Aanpassen")
+    wacht(gekozen, "er is een app gekozen")
+    time.sleep(2)
+    foto("1-thuis")
+    eerste = gekozen()
+    if eerste == "Aanpassen":
+        stop("er staan geen apps")
+
+    druk(OK, lang=True)
+    is_gekozen("Verplaatsen")
+    foto("2-menu")
+    druk(NEER, OK)
+    staat_er(f"{eerste} is verborgen")
+    druk(TERUG)
+    is_gekozen(eerste)
+
+    druk(OK, lang=True)
+    druk(OK, RECHTS)
+    foto("3-verplaatsen")
+    druk(OK)
+    staat_er(f"{eerste} staat nu hier")
+    druk(LINKS)
+    wacht(lambda: gekozen() not in (None, eerste), "de volgorde is veranderd")
+
+    # Blijft de volgorde bewaard als Thuis helemaal opnieuw start?
+    tweede = gekozen()
+    shell("am", "force-stop", APP)
+    print("opnieuw openen:", start(), "ms")
+    is_gekozen(tweede)
+
+    druk(OP)
+    is_gekozen("Aanpassen")
+    druk(OK)
+    staat_er("tonen of verbergen")
+    foto("4-aanpassen")
+    druk(OP, RECHTS)
+    is_gekozen("Bijwerken")
+    druk(OK)
+    staat_er("Geen verbinding")
+    foto("5-geen-internet")
+    druk(RECHTS)
+    is_gekozen("Gewoon startscherm")
+    druk(OK)
+    wacht(lambda: voorop() not in ("", APP), "het gewone startscherm staat open")
+    foto("6-gewoon-startscherm")
+
+    start()
+    druk(TERUG)
+    is_gekozen(tweede)
+    druk(OP, RECHTS)
+    is_gekozen("Instellingen")
+    druk(OK)
+    wacht(lambda: voorop() not in ("", APP), "Instellingen staat open")
+    foto("7-instellingen")
+    druk(TERUG)
+    wacht(lambda: voorop() == APP, "Terug gaat naar Thuis")
+    druk(NEER)
+    druk(OK, lang=True)
+    druk(NEER, NEER)
+    is_gekozen("Info en verwijderen")
+    druk(OK)
+    wacht(lambda: voorop() not in ("", APP), "app-info staat open")
+    foto("8-app-info")
+    druk(TERUG)
+    wacht(lambda: voorop() == APP, "Terug gaat naar Thuis")
+    druk(OK)
+    wacht(lambda: voorop() not in ("", APP), "OK opent de app")
+    foto("9-app-open")
+
+    start()
+    geheugen = re.search(r"TOTAL PSS:\s+(\d+)", shell("dumpsys", "meminfo", APP))
+    print("geheugen:", int(geheugen.group(1)) // 1024 if geheugen else "?", "MB")
+    if "FATAL EXCEPTION" in shell("logcat", "-d", "AndroidRuntime:E", "*:S"):
+        stop("er is iets gecrasht")
+
+
+def bijwerken(apk, nieuw):
+    adb("install", "-r", apk)
+    # Net als in Zwelgje geef je hiervoor op de tv één keer toestemming.
+    shell("appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
+    start()
+    # De stille controle meldt de nieuwe versie uit zichzelf.
+    staat_er("Er is een nieuwe versie van Thuis", 40)
+    foto("1-melding")
+    druk(OK, lang=True)
+    druk(OK, RECHTS, OK)  # indeling veranderen, om te zien of die blijft
+    volgorde = [t for t, _, _ in scherm() if t][:8]
+    druk(OP, OK, OP, RECHTS)
+    is_gekozen("Nieuwe versie")
+    foto("2-knop")
+    druk(OK)
+    einde = time.time() + 90
+    while nummer() != nieuw and time.time() < einde:
+        for tekst in ("Update", "Install", "Bijwerken", "Installeren"):
+            if voorop() != APP and any(t == tekst for t, _, _ in scherm()):
+                foto("3-vraag")
+                for _ in range(4):
+                    if gekozen() == tekst:
+                        druk(OK)
+                        break
+                    druk(RECHTS)
+        time.sleep(1)
+    if nummer() != nieuw:
+        stop(f"versie {nummer()} in plaats van {nieuw}")
+    print("goed: bijgewerkt naar", nieuw)
+    time.sleep(3)
+    start()
+    wacht(gekozen, "Thuis werkt na het bijwerken")
+    time.sleep(1)
+    foto("4-na-bijwerken")
+    nu = [t for t, _, _ in scherm() if t]
+    app_namen = [t for t in volgorde if t in nu and t not in ("Aanpassen", "Instellingen")]
+    if [t for t in nu if t in app_namen] != app_namen:
+        stop(f"de indeling is veranderd: eerst {volgorde}, nu {nu}")
+    print("goed: de indeling is bewaard")
+
+
+if sys.argv[1] == "bedienen":
+    bedienen(sys.argv[2])
+else:
+    bijwerken(sys.argv[2], int(sys.argv[3]))

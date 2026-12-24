@@ -1,0 +1,258 @@
+package nl.thuis.app
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import java.io.File
+import java.time.Duration
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowLooper
+
+/** Bedient het scherm zoals met de afstandsbediening. Foto's komen in app/build/fotos. */
+@RunWith(RobolectricTestRunner::class)
+class SchermTest {
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private lateinit var besturing: ActivityController<MainActivity>
+    private val tv get() = besturing.get()
+
+    private val namen = listOf(
+        "Disney+", "Netflix", "NPO Start", "Plex", "Prime Video", "Spotify", "Videoland", "YouTube", "YouTube Music", "Zwelgje",
+    )
+
+    @Before fun begin() {
+        // Niet naar GitHub kijken tijdens de test.
+        Opslag(context).laatstGekeken = System.currentTimeMillis()
+        namen.forEachIndexed { i, naam -> zetApp(naam, Color.HSVToColor(floatArrayOf(i * 36f, .9f, .9f))) }
+    }
+
+    @After fun eind() { besturing.pause().stop().destroy() }
+
+    private fun pakket(naam: String) = "nl.test." + naam.filter { it.isLetter() }.lowercase()
+
+    private fun zetApp(naam: String, kleur: Int) {
+        val pm = shadowOf(context.packageManager)
+        val app = ApplicationInfo().apply { packageName = pakket(naam); this.name = naam }
+        val scherm = ActivityInfo().apply {
+            packageName = pakket(naam); name = pakket(naam) + ".Start"; applicationInfo = app
+            nonLocalizedLabel = naam; icon = 1; exported = true
+        }
+        pm.installPackage(PackageInfo().apply {
+            packageName = pakket(naam); applicationInfo = app; lastUpdateTime = 5
+        })
+        pm.addOrUpdateActivity(scherm)
+        val plek = ComponentName(scherm.packageName, scherm.name)
+        pm.addIntentFilterForActivity(plek, IntentFilter(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER); addCategory(Intent.CATEGORY_DEFAULT)
+        })
+        pm.addActivityIcon(plek, ColorDrawable(kleur))
+    }
+
+    private fun open() {
+        besturing = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        wacht()
+    }
+
+    private fun wacht() {
+        repeat(20) { Thread.sleep(20); ShadowLooper.idleMainLooper() }
+    }
+
+    private fun druk(vararg knoppen: Int) = knoppen.forEach { knop ->
+        tv.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, knop))
+        tv.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, knop))
+        ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    private fun okLang() {
+        tv.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, OK))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        // Zo doet een echte afstandsbediening het: OK blijft zich herhalen tot je loslaat.
+        repeat(3) { tv.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, OK, it + 1)) }
+        tv.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, OK))
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun gekozen(): String = when (val v = tv.window.decorView.findFocus()) {
+        is TextView -> v.text.toString()
+        else -> v?.contentDescription.toString()
+    }
+
+    private fun alles(v: View = tv.window.decorView): List<View> =
+        if (v.visibility != View.VISIBLE) emptyList()
+        else listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { alles(v.getChildAt(it)) } else emptyList()
+
+    private fun staatEr(tekst: String) = alles().any { it is TextView && tekst in it.text }
+    private fun volgorde() = Opslag(context).indeling.zichtbaar(namen.map(::pakket).toSet())
+
+    private fun foto(naam: String) {
+        val v = tv.window.decorView
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        val map = File("build/fotos").apply { mkdirs() }
+        File(map, "$naam.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun `apps staan er en OK opent de gekozen app`() {
+        open()
+        foto("1-thuis")
+        assertEquals("Disney+", gekozen())
+        druk(RECHTS, NEER)
+        assertEquals("Spotify", gekozen())
+        druk(OK)
+        val intent = shadowOf(tv).nextStartedActivity
+        assertEquals(pakket("Spotify"), intent.component?.packageName)
+        druk(NEER)
+        assertEquals("Zwelgje", gekozen())
+        foto("2-derde-rij")
+    }
+
+    @Test fun `lang op OK opent het menu en kiest nog niets`() {
+        open()
+        okLang()
+        assertEquals("Verplaatsen", gekozen())
+        assertNull(shadowOf(tv).nextStartedActivity)
+        foto("3-menu")
+        druk(OP, LINKS)
+        assertEquals("Verplaatsen", gekozen())
+        druk(NEER, NEER, NEER, NEER)
+        assertEquals("Annuleren", gekozen())
+        druk(OK)
+        assertEquals("Disney+", gekozen())
+    }
+
+    @Test fun `verplaatsen vastzetten`() {
+        open()
+        okLang(); druk(OK, RECHTS, NEER)
+        foto("4-verplaatsen")
+        druk(OK)
+        assertEquals("Disney+", gekozen())
+        assertEquals(5, volgorde().indexOf(pakket("Disney+")))
+        assertTrue(staatEr("Disney+ staat nu hier."))
+        assertNull(shadowOf(tv).nextStartedActivity)
+    }
+
+    @Test fun `verplaatsen met Terug zet alles zoals het was`() {
+        open()
+        val eerst = volgorde()
+        okLang(); druk(OK, RECHTS, NEER, TERUG)
+        assertEquals(eerst, volgorde())
+        assertEquals("Disney+", gekozen())
+        assertFalse(tv.isFinishing)
+    }
+
+    @Test fun `verbergen en met Terug herstellen`() {
+        open()
+        druk(RECHTS); okLang(); druk(NEER, OK)
+        assertFalse(pakket("Netflix") in volgorde())
+        assertEquals("NPO Start", gekozen())
+        foto("5-verborgen")
+        druk(TERUG)
+        assertEquals(1, volgorde().indexOf(pakket("Netflix")))
+        assertEquals("Netflix", gekozen())
+    }
+
+    @Test fun `verborgen app terughalen via Aanpassen`() {
+        open()
+        okLang(); druk(NEER, OK)
+        druk(OP)
+        assertEquals("Aanpassen", gekozen())
+        druk(OK)
+        assertEquals("Disney+. Verborgen", gekozen())
+        foto("6-aanpassen")
+        druk(OK)
+        assertEquals("Disney+. Op het scherm", gekozen())
+        assertEquals(pakket("Disney+"), volgorde().last())
+        druk(OP)
+        assertEquals("Tegels groter", gekozen())
+        druk(OK)
+        assertEquals("Tegels kleiner", gekozen())
+        druk(TERUG)
+        assertEquals("Netflix", gekozen())
+        foto("7-grote-tegels")
+    }
+
+    @Test fun `alles verborgen loopt niet vast`() {
+        open()
+        namen.forEach { okLang(); druk(NEER, OK) }
+        assertEquals("Aanpassen", gekozen())
+        assertTrue(staatEr("Er staan geen apps op het scherm"))
+        druk(NEER, OK)
+        assertEquals("Disney+. Verborgen", gekozen())
+    }
+
+    @Test fun `knoppen openen Instellingen, app-info en het gewone startscherm`() {
+        open()
+        druk(OP, RECHTS, OK)
+        assertEquals(Settings.ACTION_SETTINGS, shadowOf(tv).nextStartedActivity.action)
+        druk(NEER); okLang(); druk(NEER, NEER, OK)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(tv).nextStartedActivity.action)
+        druk(OP, LINKS, OK, OP, RECHTS, RECHTS)
+        assertEquals("Gewoon startscherm", gekozen())
+        druk(OK)
+        assertTrue(shadowOf(tv).nextStartedActivity.categories.contains(Intent.CATEGORY_HOME))
+    }
+
+    @Test fun `verwijderde en nieuwe app worden gezien als je terugkomt`() {
+        open()
+        besturing.pause().stop()
+        shadowOf(context.packageManager).deletePackage(pakket("Disney+"))
+        zetApp("Arte", Color.RED)
+        besturing.start().resume()
+        wacht()
+        assertEquals("Netflix", gekozen())
+        druk(NEER, NEER, RECHTS)
+        assertEquals("Arte", gekozen())
+    }
+
+    @Test fun `de vorige apps staan er meteen, ook met kapotte opslag`() {
+        context.getSharedPreferences("thuis", 0).edit()
+            .putString("apps", "onzin\n" + App(pakket("Plex"), "x", "Plex", true, 5).naarRegel())
+            .putString("volgorde", pakket("Plex")).commit()
+        besturing = Robolectric.buildActivity(MainActivity::class.java).create()
+        assertTrue(alles().any { it.contentDescription == "Plex" })
+        besturing.start().resume().visible()
+        wacht()
+        assertEquals("Plex", gekozen())
+    }
+
+    @Test fun `witte letters zijn op elke tegelkleur leesbaar`() {
+        open()
+        for (tint in 0 until 360 step 5) {
+            val verschil = 1.05 / (Color.luminance(Kleur.rustig(tint.toFloat())) + .05)
+            assertTrue("tint $tint: $verschil", verschil >= 6.0)
+        }
+    }
+
+    private companion object {
+        const val OK = KeyEvent.KEYCODE_DPAD_CENTER
+        const val LINKS = KeyEvent.KEYCODE_DPAD_LEFT
+        const val RECHTS = KeyEvent.KEYCODE_DPAD_RIGHT
+        const val OP = KeyEvent.KEYCODE_DPAD_UP
+        const val NEER = KeyEvent.KEYCODE_DPAD_DOWN
+        const val TERUG = KeyEvent.KEYCODE_BACK
+    }
+}

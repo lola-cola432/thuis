@@ -1,0 +1,745 @@
+package nl.thuis.app
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.SoundEffectConstants
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+
+/**
+ * Het hele startscherm.
+ *
+ * Er zijn twee lagen: het hoofdscherm en Aanpassen. Daaroverheen kan een menu liggen.
+ * De pijltjes van de afstandsbediening regelen we zelf in [pijltje]. Zo is altijd
+ * voorspelbaar waar je uitkomt.
+ */
+class MainActivity : Activity() {
+    private lateinit var maat: Maat
+    private lateinit var opslag: Opslag
+    private lateinit var zoeker: AppZoeker
+    private lateinit var bijwerker: Bijwerker
+
+    private val scherm = Handler(Looper.getMainLooper())
+    /** Eén werker voor de apps en één voor internet. Traag internet houdt de apps dus niet op. */
+    private lateinit var appWerker: ExecutorService
+    private lateinit var netWerker: ExecutorService
+
+    // Wat we weten
+    private var apps: Map<String, App> = emptyMap()
+    private var indeling = Indeling()
+    private var gezocht = false
+    private val plaatjes = HashMap<String, Pair<Long, Bitmap?>>()
+
+    // Waar je bent
+    private var aanpassen = false
+    private var opKnoppen = false
+    private var plek = 0
+    private var menuVoor: App? = null
+    private var voorVerplaatsen: List<String>? = null
+    private var teVerplaatsen: String? = null
+    private var herstel: Pair<Indeling, String>? = null
+    private var wachtendeApps: List<App>? = null
+    private var okNogIngedrukt = false
+
+    private var bezigMetBijwerken = false
+    private var wachtOpToestemming = false
+
+    // Wat je ziet
+    private lateinit var thuisLaag: FrameLayout
+    private lateinit var aanpasLaag: FrameLayout
+    private lateinit var klok: TextView
+    private lateinit var datum: TextView
+    private lateinit var thuisRooster: Rooster
+    private lateinit var aanpasRooster: Rooster
+    private lateinit var thuisVenster: FrameLayout
+    private lateinit var thuisKnoppen: List<TextView>
+    private lateinit var aanpasKnoppen: List<TextView>
+    private lateinit var leeg: TextView
+    private lateinit var hulp: TextView
+    private lateinit var melding: TextView
+    private lateinit var menu: FrameLayout
+    private lateinit var menuTitel: TextView
+    private lateinit var menuKnoppen: List<TextView>
+    private val tegels = HashMap<String, Tegel>()
+    private val rijen = HashMap<String, Rij>()
+
+    private val tijdOntvanger = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = toonTijd()
+    }
+    private val meldingWeg = Runnable { verbergMelding() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        maat = Maat(this)
+        opslag = Opslag(this)
+        zoeker = AppZoeker(applicationContext)
+        bijwerker = Bijwerker(applicationContext)
+        appWerker = Executors.newSingleThreadExecutor()
+        netWerker = Executors.newSingleThreadExecutor()
+        indeling = opslag.indeling
+        apps = opslag.apps.associateBy { it.pakket }
+        setContentView(bouwScherm())
+        tekenAlles()
+        kies(0, meteen = true)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val tijd = IntentFilter(Intent.ACTION_TIME_TICK)
+        tijd.addAction(Intent.ACTION_TIME_CHANGED)
+        tijd.addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        registerReceiver(tijdOntvanger, tijd)
+        toonTijd()
+        InstallatieOntvanger.luisteraar = { tekst -> bezigMetBijwerken = false; meld(getString(tekst)) }
+        zoekApps()
+        if (wachtOpToestemming) {
+            wachtOpToestemming = false
+            if (bijwerker.magInstalleren()) werkBij()
+        } else kijkStilNaarNieuweVersie()
+    }
+
+    override fun onStop() {
+        unregisterReceiver(tijdOntvanger)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        InstallatieOntvanger.luisteraar = null
+        scherm.removeCallbacksAndMessages(null)
+        appWerker.shutdownNow()
+        netWerker.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun opScherm(werk: () -> Unit) {
+        scherm.post { if (!isDestroyed) werk() }
+    }
+
+    // ---------------------------------------------------------------- Apps zoeken
+
+    private fun zoekApps() {
+        val bekend = apps.values.toList()
+        val plaatjeMaat = maat.px(104)
+        val alGehaald = HashMap(plaatjes)
+        appWerker.execute {
+            val gevonden = zoeker.zoek(bekend)
+            opScherm { nieuweApps(gevonden) }
+            var metKleur = gevonden
+            for (app in gevonden) {
+                if (Thread.interrupted()) return@execute
+                if (alGehaald[app.pakket]?.first == app.stempel) continue
+                val plaatje = zoeker.plaatje(app, plaatjeMaat)
+                val gekleurd = app.copy(kleur = plaatje?.let(Kleur::van) ?: Kleur.NEUTRAAL)
+                metKleur = metKleur.map { if (it.pakket == app.pakket) gekleurd else it }
+                opScherm { toonPlaatje(gekleurd, plaatje) }
+            }
+            opslag.apps = metKleur
+        }
+    }
+
+    private fun toonPlaatje(app: App, plaatje: Bitmap?) {
+        plaatjes[app.pakket] = app.stempel to plaatje
+        if (app.pakket !in apps) return
+        apps = apps + (app.pakket to app)
+        tegels[app.pakket]?.let { it.app = app; it.plaatje = plaatje }
+    }
+
+    private fun nieuweApps(gevonden: List<App>) {
+        // Ben je net aan het verplaatsen of in het menu? Dan wachten we even.
+        if (voorVerplaatsen != null || menuVoor != null) { wachtendeApps = gevonden; return }
+        // De allereerste keer stond er nog niets. Dan gaat de keuze nu naar de eerste app.
+        val eersteApps = apps.isEmpty() && !aanpassen
+        gezocht = true
+        val gekozen = gekozenApp()
+        // De kleur kan intussen al bekend zijn van het plaatje.
+        apps = gevonden.associate { app ->
+            val oud = apps[app.pakket]
+            app.pakket to if (oud?.stempel == app.stempel) app.copy(kleur = oud.kleur) else app
+        }
+        plaatjes.keys.retainAll(apps.keys)
+        val nieuw = indeling.metNieuwe(gevonden.map { it.pakket })
+        if (nieuw != indeling) { indeling = nieuw; opslag.indeling = nieuw }
+        tekenAlles()
+        if (eersteApps) kies(0, meteen = true)
+        else if (!opKnoppen || aantal() == 0) {
+            val nog = lijst().indexOf(gekozen)
+            kies(if (nog >= 0) nog else plek, meteen = true)
+        }
+    }
+
+    private fun verwerkWachtendeApps() {
+        wachtendeApps?.let { wachtendeApps = null; nieuweApps(it) }
+    }
+
+    // ---------------------------------------------------------------- Lijsten en kiezen
+
+    private fun zichtbaar() = indeling.zichtbaar(apps.keys)
+    private fun alleApps() = apps.values.map { it.pakket }
+    private fun lijst() = if (aanpassen) alleApps() else zichtbaar()
+    private fun aantal() = lijst().size
+    private fun gekozenApp() = if (opKnoppen) null else lijst().getOrNull(plek)
+    private fun kolommen() = if (aanpassen) 3 else opslag.kolommen
+    private fun knoppen() = if (aanpassen) aanpasKnoppen else thuisKnoppen
+    private fun rooster() = if (aanpassen) aanpasRooster else thuisRooster
+
+    /** Zet de keuze op een app. Zijn er geen apps, dan gaat hij naar de knoppen. */
+    private fun kies(nieuw: Int, meteen: Boolean = false) {
+        val n = aantal()
+        if (n == 0) return kiesKnop(0)
+        opKnoppen = false
+        plek = nieuw.coerceIn(0, n - 1)
+        rooster().schuifNaar(plek, meteen)
+        rooster().vakken[plek].requestFocus()
+    }
+
+    private fun kiesKnop(nieuw: Int) {
+        opKnoppen = true
+        plek = nieuw.coerceIn(0, knoppen().size - 1)
+        rooster().schuifNaar(0, meteen = false)
+        knoppen()[plek].requestFocus()
+    }
+
+    private fun pijltje(richting: Richting) {
+        if (menuVoor != null) {
+            val nu = menuKnoppen.indexOfFirst { it.isFocused }
+            val stap = when (richting) { Richting.OP -> -1; Richting.NEER -> 1; else -> 0 }
+            menuKnoppen[(nu + stap).coerceIn(0, menuKnoppen.size - 1)].requestFocus()
+            return
+        }
+        if (opKnoppen) {
+            when (richting) {
+                Richting.LINKS -> kiesKnop(plek - 1)
+                Richting.RECHTS -> kiesKnop(plek + 1)
+                Richting.OP -> Unit
+                Richting.NEER -> if (aantal() > 0) {
+                    kies(if (plek == 0) 0 else if (aanpassen) plek else kolommen() - 1)
+                }
+            }
+            return
+        }
+        val doel = Navigatie.stap(plek, richting, kolommen(), aantal(), voorVerplaatsen != null)
+        when {
+            doel == plek -> Unit
+            doel == Navigatie.NAAR_BOVEN -> {
+                val kolom = plek % kolommen()
+                kiesKnop(if (aanpassen) kolom else if (kolom < kolommen() / 2f - .5f) 0 else 1)
+            }
+            voorVerplaatsen != null -> verplaatsNaar(doel)
+            else -> kies(doel)
+        }
+    }
+
+    // ---------------------------------------------------------------- Knoppen van de afstandsbediening
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val richting = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> Richting.LINKS
+            KeyEvent.KEYCODE_DPAD_RIGHT -> Richting.RECHTS
+            KeyEvent.KEYCODE_DPAD_UP -> Richting.OP
+            KeyEvent.KEYCODE_DPAD_DOWN -> Richting.NEER
+            else -> null
+        }
+        if (richting != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val eerst = currentFocus
+                pijltje(richting)
+                if (currentFocus !== eerst) window.decorView.playSoundEffect(SoundEffectConstants.CLICK)
+            }
+            return true
+        }
+        // Na lang drukken is OK nog ingedrukt. Dat mag niet meteen iets kiezen in het menu.
+        if (okNogIngedrukt && event.keyCode in OK_KNOPPEN) {
+            if (event.action == KeyEvent.ACTION_UP || event.repeatCount == 0) okNogIngedrukt = false
+            if (event.action == KeyEvent.ACTION_UP || event.repeatCount > 0) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    @Deprecated("Werkt op elke Android-versie van de Chromecast")
+    override fun onBackPressed() {
+        val terug = herstel
+        when {
+            menuVoor != null -> sluitMenu()
+            voorVerplaatsen != null -> stopVerplaatsen(bewaren = false)
+            terug != null -> {
+                verander(terug.first)
+                kies(zichtbaar().indexOf(terug.second).coerceAtLeast(0))
+                meld(getString(R.string.staat_weer, naam(terug.second)))
+            }
+            aanpassen -> toonAanpassen(false)
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
+    }
+
+    // ---------------------------------------------------------------- Wat je met een app kunt doen
+
+    private fun naam(pakket: String) = apps[pakket]?.naam.orEmpty()
+
+    private fun tikOpTegel(pakket: String) {
+        if (voorVerplaatsen != null) return stopVerplaatsen(bewaren = true)
+        val app = apps[pakket] ?: return
+        plek = zichtbaar().indexOf(pakket)
+        opKnoppen = false
+        verbergMelding()
+        ga(app.openen(), app.naam)
+    }
+
+    private fun houdTegelVast(pakket: String): Boolean {
+        if (voorVerplaatsen != null) return false
+        val app = apps[pakket] ?: return false
+        plek = zichtbaar().indexOf(pakket)
+        opKnoppen = false
+        verbergMelding()
+        okNogIngedrukt = true
+        menuVoor = app
+        menuTitel.text = app.naam
+        menu.visibility = View.VISIBLE
+        menuKnoppen[0].requestFocus()
+        return true
+    }
+
+    private fun sluitMenu() {
+        menuVoor = null
+        kies(plek)
+        menu.visibility = View.GONE
+        verwerkWachtendeApps()
+    }
+
+    private fun kiesInMenu(keuze: Int) {
+        val app = menuVoor ?: return
+        sluitMenu()
+        if (app.pakket !in zichtbaar()) return
+        when (keuze) {
+            0 -> begintVerplaatsen(app)
+            1 -> verberg(app)
+            2 -> ga(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.pakket, null)),
+                app.naam,
+            )
+        }
+    }
+
+    private fun verberg(app: App) {
+        val eerst = indeling
+        verander(indeling.verberg(app.pakket))
+        kies(plek)
+        meld(getString(R.string.is_verborgen, app.naam))
+        herstel = eerst to app.pakket
+    }
+
+    private fun verander(nieuw: Indeling) {
+        indeling = nieuw
+        opslag.indeling = nieuw
+        tekenAlles()
+    }
+
+    private fun begintVerplaatsen(app: App) {
+        voorVerplaatsen = zichtbaar()
+        teVerplaatsen = app.pakket
+        toonVerplaatsen()
+    }
+
+    private fun verplaatsNaar(doel: Int) {
+        val volgorde = zichtbaar().toMutableList()
+        volgorde.add(doel, volgorde.removeAt(plek))
+        indeling = indeling.herschik(volgorde)
+        tekenAlles()
+        kies(doel)
+    }
+
+    private fun stopVerplaatsen(bewaren: Boolean) {
+        val eerst = voorVerplaatsen ?: return
+        val pakket = teVerplaatsen.orEmpty()
+        voorVerplaatsen = null
+        teVerplaatsen = null
+        if (!bewaren) indeling = indeling.herschik(eerst)
+        verander(indeling)
+        toonVerplaatsen()
+        kies(zichtbaar().indexOf(pakket).coerceAtLeast(0))
+        if (bewaren) meld(getString(R.string.staat_hier, naam(pakket)))
+        verwerkWachtendeApps()
+    }
+
+    private fun toonVerplaatsen() {
+        val bezig = voorVerplaatsen != null
+        tegels.forEach { (pakket, tegel) ->
+            tegel.verplaatst = bezig && pakket == teVerplaatsen
+            tegel.alpha = if (bezig && pakket != teVerplaatsen) .45f else 1f
+        }
+        toonHulp()
+    }
+
+    /** Opent een ander scherm. Lukt dat niet, dan zeggen we dat, en gebeurt er verder niets. */
+    private fun ga(waarheen: Intent, naam: String) {
+        try {
+            startActivity(waarheen)
+        } catch (e: RuntimeException) {
+            meld(getString(R.string.opent_niet, naam))
+        }
+    }
+
+    // ---------------------------------------------------------------- Aanpassen
+
+    private fun toonAanpassen(open: Boolean) {
+        verbergMelding()
+        aanpassen = open
+        aanpasLaag.visibility = if (open) View.VISIBLE else View.GONE
+        thuisLaag.visibility = if (open) View.GONE else View.VISIBLE
+        tekenAlles()
+        kies(0, meteen = true)
+    }
+
+    private fun tikOpRij(pakket: String) {
+        verbergMelding()
+        plek = alleApps().indexOf(pakket)
+        opKnoppen = false
+        verander(if (pakket in indeling.verborgen) indeling.toon(pakket) else indeling.verberg(pakket))
+    }
+
+    private fun wisselGrootte() {
+        val nieuw = if (opslag.kolommen == 4) 3 else 4
+        opslag.kolommen = nieuw
+        vormRooster()
+        tekenAlles()
+        meld(getString(if (nieuw == 3) R.string.drie_op_rij else R.string.vier_op_rij))
+    }
+
+    // ---------------------------------------------------------------- Bijwerken
+
+    /** Kijkt hooguit één keer per dag. Geen internet? Dan merk je er niets van. */
+    private fun kijkStilNaarNieuweVersie() {
+        val nu = System.currentTimeMillis()
+        if (nu - opslag.laatstGekeken in 0 until 24 * 60 * 60 * 1000L) return
+        opNet {
+            val uitgave = try { bijwerker.nieuwste() } catch (e: Exception) { return@opNet }
+            opslag.laatstGekeken = nu
+            opslag.nieuwsteVersie = uitgave.nummer
+            opScherm {
+                tekenAlles()
+                val rustig = menuVoor == null && voorVerplaatsen == null && herstel == null && !bezigMetBijwerken
+                if (erIsEenNieuwe() && rustig) meld(getString(R.string.versie_er_is))
+            }
+        }
+    }
+
+    private fun erIsEenNieuwe() = opslag.nieuwsteVersie > BuildConfig.VERSION_CODE
+
+    private fun werkBij() {
+        if (bezigMetBijwerken) return
+        bezigMetBijwerken = true
+        meld(getString(R.string.versie_kijken), blijf = true)
+        opNet {
+            try {
+                val uitgave = bijwerker.nieuwste()
+                opslag.laatstGekeken = System.currentTimeMillis()
+                opslag.nieuwsteVersie = uitgave.nummer
+                when {
+                    uitgave.nummer <= BuildConfig.VERSION_CODE ->
+                        klaarMetBijwerken(getString(R.string.versie_nieuwste, BuildConfig.VERSION_NAME))
+                    !bijwerker.magInstalleren() -> opScherm(::vraagToestemming)
+                    else -> {
+                        bijwerker.installeer(uitgave) { procent ->
+                            opScherm { meld(getString(R.string.versie_ophalen, procent), blijf = true) }
+                        }
+                        opScherm { if (bezigMetBijwerken) meld(getString(R.string.versie_bijna), blijf = true) }
+                        // Komt er geen antwoord van Android, dan mag je het gewoon opnieuw proberen.
+                        scherm.postDelayed({ bezigMetBijwerken = false; verbergMelding() }, 60_000)
+                    }
+                }
+            } catch (e: Bijwerker.GeenUitgave) {
+                klaarMetBijwerken(getString(R.string.versie_geen_uitgave))
+            } catch (e: Bijwerker.Kapot) {
+                klaarMetBijwerken(getString(R.string.versie_kapot))
+            } catch (e: IOException) {
+                klaarMetBijwerken(getString(R.string.versie_geen_internet))
+            } catch (e: Exception) {
+                klaarMetBijwerken(getString(R.string.versie_mislukt))
+            }
+        }
+    }
+
+    private fun klaarMetBijwerken(tekst: String) = opScherm {
+        bezigMetBijwerken = false
+        tekenAlles()
+        meld(tekst)
+    }
+
+    private fun vraagToestemming() {
+        bezigMetBijwerken = false
+        wachtOpToestemming = bijwerker.vraagToestemming()
+        meld(getString(if (wachtOpToestemming) R.string.versie_mag_niet else R.string.versie_geen_scherm), blijf = true)
+    }
+
+    private fun opNet(werk: () -> Unit) {
+        try { netWerker.execute(werk) } catch (e: RejectedExecutionException) { /* Thuis sluit net. */ }
+    }
+
+    // ---------------------------------------------------------------- Tekst op het scherm
+
+    private fun toonTijd() {
+        val nu = Date()
+        klok.text = SimpleDateFormat("HH:mm", NL).format(nu)
+        datum.text = SimpleDateFormat("EEEE d MMMM", NL).format(nu)
+    }
+
+    private fun meld(tekst: String, blijf: Boolean = false) {
+        herstel = null
+        scherm.removeCallbacks(meldingWeg)
+        melding.text = tekst
+        melding.visibility = View.VISIBLE
+        hulp.visibility = View.INVISIBLE
+        if (!blijf) scherm.postDelayed(meldingWeg, 6000)
+    }
+
+    private fun verbergMelding() {
+        herstel = null
+        scherm.removeCallbacks(meldingWeg)
+        melding.visibility = View.GONE
+        toonHulp()
+    }
+
+    private fun toonHulp() {
+        val tekst = when {
+            voorVerplaatsen != null -> R.string.hulp_verplaatsen
+            aanpassen -> R.string.hulp_aanpassen
+            else -> R.string.hulp_thuis
+        }
+        hulp.text = getText(tekst)
+        hulp.visibility = if (aantal() == 0 || melding.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
+    }
+
+    /** Zet alle vakken goed. Bestaande vakken worden opnieuw gebruikt. */
+    private fun tekenAlles() {
+        tegels.keys.retainAll(apps.keys)
+        rijen.keys.retainAll(apps.keys)
+        thuisRooster.vakken = zichtbaar().map { pakket ->
+            tegels.getOrPut(pakket) {
+                Tegel(this, maat).apply {
+                    setOnClickListener { tikOpTegel(pakket) }
+                    setOnLongClickListener { houdTegelVast(pakket) }
+                }
+            }.apply {
+                app = apps[pakket]
+                plaatje = plaatjes[pakket]?.second
+                groot = opslag.kolommen == 3
+            }
+        }
+        if (aanpassen) {
+            aanpasRooster.vakken = alleApps().map { pakket ->
+                rijen.getOrPut(pakket) {
+                    Rij(this, maat).apply { setOnClickListener { tikOpRij(pakket) } }
+                }.apply {
+                    naam = naam(pakket)
+                    aan = pakket !in indeling.verborgen
+                }
+            }
+        }
+        leeg.text = getString(if (gezocht) R.string.leeg else R.string.zoeken)
+        leeg.visibility = if (!aanpassen && thuisRooster.vakken.isEmpty()) View.VISIBLE else View.GONE
+        aanpasKnoppen[0].setText(if (opslag.kolommen == 4) R.string.tegels_groter else R.string.tegels_kleiner)
+        aanpasKnoppen[1].setText(if (erIsEenNieuwe()) R.string.nieuwe_versie else R.string.bijwerken)
+        toonHulp()
+    }
+
+    // ---------------------------------------------------------------- Het scherm opbouwen
+
+    private fun vormRooster() {
+        val groot = opslag.kolommen == 3
+        thuisRooster.vorm(opslag.kolommen, maat.px(if (groot) 270 else 228), maat.px(36), 2)
+        thuisVenster.layoutParams = thuisVenster.layoutParams.apply { height = maat.px(if (groot) 650 else 600) }
+    }
+
+    private fun bouwScherm(): View {
+        val alles = FrameLayout(this)
+        alles.setBackgroundColor(DONKER)
+
+        thuisLaag = FrameLayout(this)
+        klok = tekst(132, vet = true).apply { fontFeatureSettings = "tnum" }
+        datum = tekst(44).apply { setTextColor(LICHT); setPadding(maat.px(28), maat.px(44), 0, 0) }
+        thuisKnoppen = listOf(
+            knop(R.string.aanpassen, R.drawable.ic_aanpassen) { toonAanpassen(true) },
+            knop(R.string.instellingen, R.drawable.ic_instellingen) {
+                ga(Intent(Settings.ACTION_SETTINGS), getString(R.string.instellingen))
+            },
+        )
+        thuisLaag.addView(bovenbalk(listOf(klok, datum), thuisKnoppen), balkPlek())
+        thuisRooster = Rooster(this)
+        thuisVenster = venster(thuisRooster)
+        thuisLaag.addView(thuisVenster, FrameLayout.LayoutParams(MATCH_PARENT, maat.px(600)).apply { topMargin = maat.px(270) })
+        vormRooster()
+        leeg = tekst(52).apply { gravity = Gravity.CENTER }
+        thuisLaag.addView(leeg, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+
+        aanpasLaag = FrameLayout(this).apply { visibility = View.GONE }
+        aanpasKnoppen = listOf(
+            knop(R.string.tegels_groter) { wisselGrootte() },
+            knop(R.string.bijwerken) { werkBij() },
+            knop(R.string.gewoon_startscherm) {
+                ga(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    getString(R.string.gewoon_startscherm),
+                )
+            },
+        )
+        val titel = tekst(84, vet = true).apply { setText(R.string.aanpassen) }
+        aanpasLaag.addView(bovenbalk(listOf(titel), aanpasKnoppen), balkPlek())
+        aanpasRooster = Rooster(this).apply { vorm(3, maat.px(174), maat.px(30), 3) }
+        aanpasLaag.addView(
+            venster(aanpasRooster),
+            FrameLayout.LayoutParams(MATCH_PARENT, maat.px(650)).apply { topMargin = maat.px(250) },
+        )
+
+        hulp = tekst(50).apply { setTextColor(LICHT) }
+        val onder = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
+        onder.setMargins(maat.px(96), 0, maat.px(96), maat.px(56))
+
+        melding = tekst(52).apply {
+            setTextColor(DONKER)
+            background = vlak(Color.WHITE, 20)
+            setPadding(maat.px(36), maat.px(20), maat.px(36), maat.px(20))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.GONE
+            elevation = 0f
+        }
+        val meldingPlek = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
+        meldingPlek.setMargins(maat.px(96), 0, maat.px(96), maat.px(36))
+
+        alles.addView(thuisLaag, MATCH_PARENT, MATCH_PARENT)
+        alles.addView(aanpasLaag, MATCH_PARENT, MATCH_PARENT)
+        alles.addView(hulp, onder)
+        alles.addView(melding, meldingPlek)
+        alles.addView(bouwMenu(), MATCH_PARENT, MATCH_PARENT)
+        return alles
+    }
+
+    private fun bouwMenu(): View {
+        menuTitel = tekst(70, vet = true).apply { setPadding(0, 0, 0, maat.px(14)); maxLines = 2 }
+        menuKnoppen = listOf(
+            R.string.verplaatsen to R.drawable.ic_verplaatsen,
+            R.string.verbergen to R.drawable.ic_verbergen,
+            R.string.info to R.drawable.ic_info,
+            R.string.annuleren to R.drawable.ic_annuleren,
+        ).mapIndexed { i, (naam, plaatje) ->
+            knop(naam, plaatje, grootte = 60, vlak = 0xFF5A4650.toInt(), groei = 1f) { kiesInMenu(i) }
+        }
+        val blad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = vlak(VLAK, 28)
+            val rand = maat.px(44)
+            setPadding(rand, rand, rand, rand)
+            addView(menuTitel, MATCH_PARENT, WRAP_CONTENT)
+            menuKnoppen.forEach { knop ->
+                addView(knop, LinearLayout.LayoutParams(MATCH_PARENT, maat.px(124)).apply { topMargin = maat.px(18) })
+            }
+        }
+        menu = FrameLayout(this).apply {
+            setBackgroundColor(0xB80D0A0C.toInt())
+            isClickable = true
+            isFocusable = false
+            visibility = View.GONE
+            addView(blad, FrameLayout.LayoutParams(maat.px(920), WRAP_CONTENT, Gravity.CENTER))
+        }
+        return menu
+    }
+
+    private fun balkPlek() = FrameLayout.LayoutParams(MATCH_PARENT, maat.px(150)).apply {
+        topMargin = maat.px(66)
+    }
+
+    private fun bovenbalk(links: List<View>, rechts: List<View>) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        clipChildren = false
+        clipToPadding = false
+        setPadding(maat.px(96), 0, maat.px(96), 0)
+        links.forEachIndexed { i, view ->
+            val laatste = i == links.size - 1
+            addView(view, LinearLayout.LayoutParams(if (laatste) 0 else WRAP_CONTENT, WRAP_CONTENT, if (laatste) 1f else 0f))
+        }
+        rechts.forEach { view ->
+            addView(view, LinearLayout.LayoutParams(WRAP_CONTENT, maat.px(100)).apply { leftMargin = maat.px(28) })
+        }
+    }
+
+    /** Een raam op het rooster. Wat erbuiten valt, zie je niet. */
+    private fun venster(rooster: Rooster) = FrameLayout(this).apply {
+        // De rand van een gekozen vak steekt iets uit. Die mag het raam niet afknippen.
+        clipToPadding = false
+        clipChildren = false
+        setPadding(maat.px(96), maat.px(34), maat.px(96), 0)
+        addView(rooster, MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    private fun tekst(grootte: Int, vet: Boolean = false) = TextView(this).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, maat.f(grootte))
+        typeface = if (vet) maat.vet else maat.gewoon
+        setTextColor(Color.WHITE)
+        includeFontPadding = false
+    }
+
+    private fun knop(
+        naam: Int, plaatje: Int = 0, grootte: Int = 46, vlak: Int = VLAK, groei: Float = 1.04f, bijOk: () -> Unit,
+    ) = tekst(grootte).apply {
+        val gekozen = intArrayOf(android.R.attr.state_focused)
+        val kleuren = ColorStateList(arrayOf(gekozen, intArrayOf()), intArrayOf(DONKER, Color.WHITE))
+        setText(naam)
+        setTextColor(kleuren)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(maat.px(30), 0, maat.px(30), 0)
+        background = StateListDrawable().apply {
+            addState(gekozen, vlak(Color.WHITE, 18))
+            addState(intArrayOf(), vlak(vlak, 18))
+        }
+        if (plaatje != 0) {
+            val beeld = getDrawable(plaatje)!!.mutate()
+            beeld.setTintList(kleuren)
+            beeld.setBounds(0, 0, maat.px(grootte), maat.px(grootte))
+            setCompoundDrawables(beeld, null, null, null)
+            compoundDrawablePadding = maat.px(20)
+        }
+        isFocusable = true
+        isFocusableInTouchMode = true
+        setOnClickListener { bijOk() }
+        setOnFocusChangeListener { _, heeft ->
+            scaleX = if (heeft) groei else 1f
+            scaleY = if (heeft) groei else 1f
+        }
+    }
+
+    private fun vlak(kleur: Int, ronding: Int) = GradientDrawable().apply {
+        setColor(kleur)
+        cornerRadius = maat.f(ronding)
+    }
+
+    private companion object {
+        val NL: Locale = Locale.forLanguageTag("nl-NL")
+        val OK_KNOPPEN = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+        const val LICHT = 0xFFD9CBD1.toInt()
+    }
+}

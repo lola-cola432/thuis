@@ -1,0 +1,36 @@
+package nl.thuis.app
+
+import android.content.Context
+
+/** Bewaart je keuzes op de Chromecast zelf. */
+class Opslag(context: Context) {
+    private val la = context.getSharedPreferences("thuis", Context.MODE_PRIVATE)
+
+    var indeling: Indeling
+        get() = Indeling(regels("volgorde"), regels("verborgen").toSet())
+        set(nieuw) = la.edit()
+            .putString("volgorde", nieuw.volgorde.joinToString("\n"))
+            .putString("verborgen", nieuw.verborgen.joinToString("\n"))
+            .apply()
+
+    var kolommen: Int
+        get() = if (la.getInt("kolommen", 4) == 3) 3 else 4
+        set(nieuw) = la.edit().putInt("kolommen", nieuw).apply()
+
+    /** De apps van de vorige keer. Zo staat het scherm er meteen. */
+    var apps: List<App>
+        get() = regels("apps").mapNotNull(App::uitRegel)
+        set(nieuw) = la.edit().putString("apps", nieuw.joinToString("\n") { it.naarRegel() }).apply()
+
+    /** Wanneer is er voor het laatst stil naar een nieuwe versie gekeken? */
+    var laatstGekeken: Long
+        get() = la.getLong("gekeken", 0)
+        set(nieuw) = la.edit().putLong("gekeken", nieuw).apply()
+
+    var nieuwsteVersie: Long
+        get() = la.getLong("nieuwste", 0)
+        set(nieuw) = la.edit().putLong("nieuwste", nieuw).apply()
+
+    private fun regels(naam: String) =
+        la.getString(naam, null).orEmpty().split("\n").filter { it.isNotEmpty() }
+}

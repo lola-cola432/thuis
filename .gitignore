@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# Sleutels horen nooit in de code
+*.p12
+*.jks
+*.keystore

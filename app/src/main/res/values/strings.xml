@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_naam">Thuis</string>
+
+    <string name="aanpassen">Aanpassen</string>
+    <string name="instellingen">Instellingen</string>
+    <string name="tegels_groter">Tegels groter</string>
+    <string name="tegels_kleiner">Tegels kleiner</string>
+    <string name="bijwerken">Bijwerken</string>
+    <string name="nieuwe_versie">Nieuwe versie</string>
+    <string name="gewoon_startscherm">Gewoon startscherm</string>
+
+    <string name="verplaatsen">Verplaatsen</string>
+    <string name="verbergen">Verbergen</string>
+    <string name="info">Info en verwijderen</string>
+    <string name="annuleren">Annuleren</string>
+
+    <string name="op_scherm">Op het scherm</string>
+    <string name="verborgen">Verborgen</string>
+
+    <string name="hulp_thuis"><b>OK</b> openen\u2003\u2003<b>OK lang</b> verplaatsen of verbergen</string>
+    <string name="hulp_verplaatsen"><b>Pijltjes</b> verplaatsen\u2003\u2003<b>OK</b> vastzetten\u2003\u2003<b>Terug</b> toch niet</string>
+    <string name="hulp_aanpassen"><b>OK</b> tonen of verbergen\u2003\u2003<b>Terug</b> klaar</string>
+
+    <string name="zoeken">Je apps worden opgezocht…</string>
+    <string name="leeg">Er staan geen apps op het scherm. Kies Aanpassen.</string>
+    <string name="staat_hier">%1$s staat nu hier.</string>
+    <string name="is_verborgen">%1$s is verborgen. Druk op Terug voor herstel.\nLater terughalen? Kies Aanpassen.</string>
+    <string name="staat_weer">%1$s staat er weer.</string>
+    <string name="drie_op_rij">Er staan nu 3 grote tegels op een rij.</string>
+    <string name="vier_op_rij">Er staan nu 4 tegels op een rij.</string>
+    <string name="opent_niet">%1$s kan niet openen.</string>
+
+    <string name="versie_kijken">Kijken of er een nieuwe versie is…</string>
+    <string name="versie_nieuwste">Je hebt al de nieuwste versie van Thuis (%1$s).</string>
+    <string name="versie_ophalen">Nieuwe versie ophalen… %1$d%%</string>
+    <string name="versie_bijna">Bijna klaar. Kies Bijwerken als de tv dat vraagt.\nThuis sluit daarna. Open Thuis dan opnieuw.</string>
+    <string name="versie_er_is">Er is een nieuwe versie van Thuis.\nKies Aanpassen en dan Nieuwe versie.</string>
+    <string name="versie_mag_niet">Thuis mag nog geen updates installeren.\nZet Thuis aan in de lijst. Druk daarna op Terug.</string>
+    <string name="versie_geen_scherm">Zoek in Instellingen naar: onbekende bronnen.\nZet daar Thuis aan.</string>
+    <string name="versie_geen_internet">Geen verbinding. Kijk of je Chromecast internet heeft.</string>
+    <string name="versie_geen_uitgave">Er staat nog geen versie klaar.</string>
+    <string name="versie_kapot">Het ophalen ging niet goed. Er is niets veranderd. Probeer het nog eens.</string>
+    <string name="versie_gestopt">Bijwerken is gestopt. Er is niets veranderd.</string>
+    <string name="versie_geen_ruimte">Er is te weinig ruimte vrij. Verwijder eerst een app.</string>
+    <string name="versie_mislukt">Bijwerken is niet gelukt. Er is niets veranderd.</string>
+</resources>

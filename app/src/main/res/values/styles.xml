@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icoon_achter">#B8405A</color>
+    <color name="achtergrond">#241A20</color>
+    <style name="Thuis" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/achtergrond</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>
