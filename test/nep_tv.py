@@ -114,12 +114,10 @@ def nummer():
 
 def bedienen(apk):
     adb("install", "-r", apk)
-    # Het startscherm moet zonder internet werken.
+    # Het startscherm moet zonder internet werken. In bouwen.yml krijgt deze nep-tv
+    # ook een dood adresboek (dns), zodat hij GitHub echt niet kan vinden.
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
-    # De nep-tv heeft ook nog een kabel. Android houdt daarom al het internet voor Thuis tegen.
-    print(shell("cmd", "connectivity", "set-chain3-enabled", "true"),
-          shell("cmd", "connectivity", "set-package-networking-enabled", "false", APP))
     shell("logcat", "-c")
     print("eerste keer openen:", start(), "ms")
     staat_er("Aanpassen")
@@ -160,7 +158,7 @@ def bedienen(apk):
     druk(OP, RECHTS)
     is_gekozen("Bijwerken")
     druk(OK)
-    staat_er("Geen verbinding")
+    staat_er("Geen verbinding", 90)
     foto("5-geen-internet")
     druk(RECHTS)
     is_gekozen("Gewoon startscherm")
