@@ -10,7 +10,11 @@ import android.content.pm.PackageInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
@@ -54,12 +58,12 @@ class SchermTest {
 
     private fun pakket(naam: String) = "nl.test." + naam.filter { it.isLetter() }.lowercase()
 
-    private fun zetApp(naam: String, kleur: Int) {
+    private fun zetApp(naam: String, kleur: Int, tvPlaatje: Boolean = true) {
         val pm = shadowOf(context.packageManager)
         val app = ApplicationInfo().apply { packageName = pakket(naam); this.name = naam }
         val scherm = ActivityInfo().apply {
             packageName = pakket(naam); name = pakket(naam) + ".Start"; applicationInfo = app
-            nonLocalizedLabel = naam; icon = 1; exported = true
+            nonLocalizedLabel = naam; icon = 1; banner = if (tvPlaatje) 2 else 0; exported = true
         }
         pm.installPackage(PackageInfo().apply {
             packageName = pakket(naam); applicationInfo = app; lastUpdateTime = 5
@@ -69,7 +73,8 @@ class SchermTest {
         pm.addIntentFilterForActivity(plek, IntentFilter(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER); addCategory(Intent.CATEGORY_DEFAULT)
         })
-        pm.addActivityIcon(plek, ColorDrawable(kleur))
+        pm.addDrawableResolution(scherm.packageName, 1, ColorDrawable(kleur))
+        pm.addDrawableResolution(scherm.packageName, 2, NepPlaatje(naam, kleur))
     }
 
     private fun open() {
@@ -121,13 +126,24 @@ class SchermTest {
         foto("1-thuis")
         assertEquals("Disney+", gekozen())
         druk(RECHTS, NEER)
-        assertEquals("Spotify", gekozen())
+        assertEquals("YouTube", gekozen())
         druk(OK)
         val intent = shadowOf(tv).nextStartedActivity
-        assertEquals(pakket("Spotify"), intent.component?.packageName)
-        druk(NEER)
+        assertEquals(pakket("YouTube"), intent.component?.packageName)
+    }
+
+    @Test fun `met veel apps schuift het scherm mee`() {
+        val extra = listOf(
+            "Apple TV", "ARD", "Arte", "BBC iPlayer", "Canvas", "Foto's", "Kodi", "Nieuws", "Pathé Thuis",
+            "Radio", "Sport", "Tubi", "VLC", "Weer", "Een app met een heel lange naam",
+        )
+        extra.forEachIndexed { i, naam -> zetApp(naam, Color.HSVToColor(floatArrayOf(i * 47f % 360, .8f, .7f)), i % 5 != 0) }
+        open()
+        druk(RECHTS, NEER)
+        foto("2-veel-apps")
+        druk(NEER, NEER, NEER, NEER)
         assertEquals("Zwelgje", gekozen())
-        foto("2-derde-rij")
+        foto("2-onderaan")
     }
 
     @Test fun `lang op OK opent het menu en kiest nog niets`() {
@@ -150,7 +166,7 @@ class SchermTest {
         foto("4-verplaatsen")
         druk(OK)
         assertEquals("Disney+", gekozen())
-        assertEquals(5, volgorde().indexOf(pakket("Disney+")))
+        assertEquals(7, volgorde().indexOf(pakket("Disney+")))
         assertTrue(staatEr("Disney+ staat nu hier."))
         assertNull(shadowOf(tv).nextStartedActivity)
     }
@@ -187,11 +203,20 @@ class SchermTest {
         assertEquals("Disney+. Op het scherm", gekozen())
         assertEquals(pakket("Disney+"), volgorde().last())
         druk(OP)
-        assertEquals("Tegels groter", gekozen())
+        assertEquals("Uiterlijk", gekozen())
         druk(OK)
-        assertEquals("Tegels kleiner", gekozen())
+        assertEquals("Tegels. Gewoon, 6 op een rij", gekozen())
+        druk(OK)
+        assertEquals("Tegels. Groot, 4 op een rij", gekozen())
+        druk(RECHTS, OK, RECHTS, OK)
+        assertEquals("Namen van apps. Uit", gekozen())
+        foto("6-uiterlijk")
+        druk(OK, TERUG)
+        assertEquals("Disney+. Op het scherm", gekozen())
         druk(TERUG)
+        wacht()
         assertEquals("Netflix", gekozen())
+        assertEquals(Uiterlijk(Tegels.GROOT, Achtergrond.BLAUW), Opslag(context).uiterlijk)
         foto("7-grote-tegels")
     }
 
@@ -213,7 +238,9 @@ class SchermTest {
         druk(OP, LINKS, OK, OP, RECHTS, RECHTS)
         assertEquals("Gewoon startscherm", gekozen())
         druk(OK)
-        assertTrue(shadowOf(tv).nextStartedActivity.categories.contains(Intent.CATEGORY_HOME))
+        val terug = shadowOf(tv).nextStartedActivity
+        assertTrue(terug.categories.contains(Intent.CATEGORY_HOME))
+        assertEquals("com.google.android.apps.tv.launcherx", terug.`package`)
     }
 
     @Test fun `verwijderde en nieuwe app worden gezien als je terugkomt`() {
@@ -224,7 +251,7 @@ class SchermTest {
         besturing.start().resume()
         wacht()
         assertEquals("Netflix", gekozen())
-        druk(NEER, NEER, RECHTS)
+        druk(NEER, RECHTS, RECHTS, RECHTS)
         assertEquals("Arte", gekozen())
     }
 
@@ -255,4 +282,24 @@ class SchermTest {
         const val NEER = KeyEvent.KEYCODE_DPAD_DOWN
         const val TERUG = KeyEvent.KEYCODE_BACK
     }
+}
+
+/** Een verzonnen tv-plaatje, voor de foto's. */
+private class NepPlaatje(private val naam: String, private val kleur: Int) : Drawable() {
+    private val kwast = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun getIntrinsicWidth() = 320
+    override fun getIntrinsicHeight() = 180
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        kwast.color = kleur
+        canvas.drawRect(b, kwast)
+        kwast.color = Color.WHITE
+        kwast.textAlign = Paint.Align.CENTER
+        kwast.textSize = b.height() / 3f
+        kwast.textSize *= minOf(1f, b.width() * .8f / kwast.measureText(naam))
+        canvas.drawText(naam, b.exactCenterX(), b.exactCenterY() + kwast.textSize / 3, kwast)
+    }
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(filter: ColorFilter?) = Unit
+    @Deprecated("Verplicht in Android") override fun getOpacity() = PixelFormat.OPAQUE
 }

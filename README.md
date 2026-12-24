@@ -11,6 +11,7 @@ Je opent Thuis als gewone app.
 - **OK lang** laat je een app verplaatsen, verbergen of verwijderen.
 - **Aanpassen** toont al je apps, ook de verborgen apps.
 - **Instellingen** opent de instellingen van de Chromecast.
+- **Uiterlijk**, onder Aanpassen, laat je kiezen: tegelgrootte, achtergrond, namen, datum en uitleg.
 - **Bijwerken** haalt de nieuwste versie op.
 - **Gewoon startscherm** is je weg terug.
 
@@ -28,6 +29,7 @@ Thuis verstuurt niets over jou of je apps.
 | --- | --- |
 | `Indeling.kt` | Onthoudt welke apps je ziet, en in welke volgorde. |
 | `Apps.kt` | Zoekt op welke apps er zijn. Kiest een kleur per tegel. |
+| `Uiterlijk.kt` | Alle keuzes voor hoe het eruitziet. |
 | `Vakken.kt` | Tekent de tegels. |
 | `MainActivity.kt` | Het scherm en de knoppen van de afstandsbediening. |
 | `Bijwerker.kt` | Haalt een nieuwe versie op en controleert die. |

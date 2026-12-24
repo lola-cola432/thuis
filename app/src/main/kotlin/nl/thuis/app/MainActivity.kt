@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
@@ -55,10 +54,13 @@ class MainActivity : Activity() {
     private var apps: Map<String, App> = emptyMap()
     private var indeling = Indeling()
     private var gezocht = false
-    private val plaatjes = HashMap<String, Pair<Long, Bitmap?>>()
+    private var uiterlijk = Uiterlijk()
+    private val plaatjes = HashMap<String, Pair<Long, Plaatje?>>()
 
     // Waar je bent
     private var aanpassen = false
+    /** Binnen Aanpassen: zie je de apps, of de keuzes voor het uiterlijk? */
+    private var bijUiterlijk = false
     private var opKnoppen = false
     private var plek = 0
     private var menuVoor: App? = null
@@ -76,6 +78,8 @@ class MainActivity : Activity() {
     private lateinit var aanpasLaag: FrameLayout
     private lateinit var klok: TextView
     private lateinit var datum: TextView
+    private lateinit var alles: FrameLayout
+    private lateinit var aanpasTitel: TextView
     private lateinit var thuisRooster: Rooster
     private lateinit var aanpasRooster: Rooster
     private lateinit var thuisVenster: FrameLayout
@@ -89,6 +93,7 @@ class MainActivity : Activity() {
     private lateinit var menuKnoppen: List<TextView>
     private val tegels = HashMap<String, Tegel>()
     private val rijen = HashMap<String, Rij>()
+    private val keuzes = HashMap<Keuze, Rij>()
 
     private val tijdOntvanger = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = toonTijd()
@@ -104,8 +109,11 @@ class MainActivity : Activity() {
         appWerker = Executors.newSingleThreadExecutor()
         netWerker = Executors.newSingleThreadExecutor()
         indeling = opslag.indeling
+        uiterlijk = opslag.uiterlijk
         apps = opslag.apps.associateBy { it.pakket }
         setContentView(bouwScherm())
+        // Thuis tekent zelf een achtergrond. Twee over elkaar kost onnodig tijd.
+        window.setBackgroundDrawable(null)
         tekenAlles()
         kies(0, meteen = true)
     }
@@ -146,7 +154,8 @@ class MainActivity : Activity() {
 
     private fun zoekApps() {
         val bekend = apps.values.toList()
-        val plaatjeMaat = maat.px(104)
+        val breed = tegelBreedte()
+        val ronding = maat.f(Tegel.RONDING)
         val alGehaald = HashMap(plaatjes)
         appWerker.execute {
             val gevonden = zoeker.zoek(bekend)
@@ -155,16 +164,16 @@ class MainActivity : Activity() {
             for (app in gevonden) {
                 if (Thread.interrupted()) return@execute
                 if (alGehaald[app.pakket]?.first == app.stempel) continue
-                val plaatje = zoeker.plaatje(app, plaatjeMaat)
-                val gekleurd = app.copy(kleur = plaatje?.let(Kleur::van) ?: Kleur.NEUTRAAL)
+                val plaatje = zoeker.plaatje(app, breed, Tegel.beeldHoogte(breed), ronding)
+                val gekleurd = app.copy(kleur = plaatje?.let { Kleur.van(it.beeld) } ?: Kleur.NEUTRAAL)
                 metKleur = metKleur.map { if (it.pakket == app.pakket) gekleurd else it }
-                opScherm { toonPlaatje(gekleurd, plaatje) }
+                opScherm { if (breed == tegelBreedte()) toonPlaatje(gekleurd, plaatje) }
             }
             opslag.apps = metKleur
         }
     }
 
-    private fun toonPlaatje(app: App, plaatje: Bitmap?) {
+    private fun toonPlaatje(app: App, plaatje: Plaatje?) {
         plaatjes[app.pakket] = app.stempel to plaatje
         if (app.pakket !in apps) return
         apps = apps + (app.pakket to app)
@@ -202,10 +211,14 @@ class MainActivity : Activity() {
 
     private fun zichtbaar() = indeling.zichtbaar(apps.keys)
     private fun alleApps() = apps.values.map { it.pakket }
-    private fun lijst() = if (aanpassen) alleApps() else zichtbaar()
+    private fun lijst() = when {
+        bijUiterlijk -> Keuze.entries.map { it.name }
+        aanpassen -> alleApps()
+        else -> zichtbaar()
+    }
     private fun aantal() = lijst().size
     private fun gekozenApp() = if (opKnoppen) null else lijst().getOrNull(plek)
-    private fun kolommen() = if (aanpassen) 3 else opslag.kolommen
+    private fun kolommen() = if (aanpassen) AANPAS_KOLOMMEN else uiterlijk.tegels.opRij
     private fun knoppen() = if (aanpassen) aanpasKnoppen else thuisKnoppen
     private fun rooster() = if (aanpassen) aanpasRooster else thuisRooster
 
@@ -239,7 +252,7 @@ class MainActivity : Activity() {
                 Richting.RECHTS -> kiesKnop(plek + 1)
                 Richting.OP -> Unit
                 Richting.NEER -> if (aantal() > 0) {
-                    kies(if (plek == 0) 0 else if (aanpassen) plek else kolommen() - 1)
+                    kies(if (plek == 0) 0 else kolommen() - 1)
                 }
             }
             return
@@ -247,10 +260,7 @@ class MainActivity : Activity() {
         val doel = Navigatie.stap(plek, richting, kolommen(), aantal(), voorVerplaatsen != null)
         when {
             doel == plek -> Unit
-            doel == Navigatie.NAAR_BOVEN -> {
-                val kolom = plek % kolommen()
-                kiesKnop(if (aanpassen) kolom else if (kolom < kolommen() / 2f - .5f) 0 else 1)
-            }
+            doel == Navigatie.NAAR_BOVEN -> kiesKnop(plek % kolommen() * knoppen().size / kolommen())
             voorVerplaatsen != null -> verplaatsNaar(doel)
             else -> kies(doel)
         }
@@ -293,6 +303,7 @@ class MainActivity : Activity() {
                 kies(zichtbaar().indexOf(terug.second).coerceAtLeast(0))
                 meld(getString(R.string.staat_weer, naam(terug.second)))
             }
+            bijUiterlijk -> toonUiterlijk(false)
             aanpassen -> toonAanpassen(false)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
@@ -405,11 +416,25 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * De weg terug: het startscherm van Google. We noemen het bij naam, want een ander
+     * startscherm kan de Home-knop hebben overgenomen. Lukt dat niet, dan doen we
+     * hetzelfde als de Home-knop.
+     */
+    private fun naarGewoonStartscherm() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        for (pakket in STARTSCHERMEN) {
+            if (runCatching { startActivity(Intent(home).setPackage(pakket)) }.isSuccess) return
+        }
+        ga(home, getString(R.string.gewoon_startscherm))
+    }
+
     // ---------------------------------------------------------------- Aanpassen
 
     private fun toonAanpassen(open: Boolean) {
         verbergMelding()
         aanpassen = open
+        bijUiterlijk = false
         aanpasLaag.visibility = if (open) View.VISIBLE else View.GONE
         thuisLaag.visibility = if (open) View.GONE else View.VISIBLE
         tekenAlles()
@@ -423,12 +448,54 @@ class MainActivity : Activity() {
         verander(if (pakket in indeling.verborgen) indeling.toon(pakket) else indeling.verberg(pakket))
     }
 
-    private fun wisselGrootte() {
-        val nieuw = if (opslag.kolommen == 4) 3 else 4
-        opslag.kolommen = nieuw
-        vormRooster()
+    private fun toonUiterlijk(open: Boolean) {
+        verbergMelding()
+        bijUiterlijk = open
         tekenAlles()
-        meld(getString(if (nieuw == 3) R.string.drie_op_rij else R.string.vier_op_rij))
+        kies(0, meteen = true)
+    }
+
+    private fun keuzeRijen(): List<Rij> = Keuze.entries.map { keuze ->
+        keuzes.getOrPut(keuze) {
+            Rij(this, maat).apply { setOnClickListener { tikOpKeuze(keuze) } }
+        }.apply {
+            naam = getString(keuze.naam)
+            aan = when (keuze) {
+                Keuze.NAMEN -> uiterlijk.namen
+                Keuze.DATUM -> uiterlijk.datum
+                Keuze.UITLEG -> uiterlijk.uitleg
+                else -> null
+            }
+            staat = when (keuze) {
+                Keuze.TEGELS -> resources.getStringArray(R.array.tegels)[uiterlijk.tegels.ordinal]
+                Keuze.ACHTERGROND -> resources.getStringArray(R.array.achtergronden)[uiterlijk.achtergrond.ordinal]
+                else -> getString(if (aan == true) R.string.aan else R.string.uit)
+            }
+        }
+    }
+
+    private fun tikOpKeuze(keuze: Keuze) {
+        plek = keuze.ordinal
+        opKnoppen = false
+        uiterlijk = uiterlijk.volgende(keuze)
+        opslag.uiterlijk = uiterlijk
+        pasUiterlijkToe()
+        if (keuze == Keuze.TEGELS) {
+            // Elk plaatje is precies op maat. Andere tegels hebben dus nieuwe plaatjes nodig.
+            plaatjes.clear()
+            zoekApps()
+        }
+        tekenAlles()
+    }
+
+    private fun pasUiterlijkToe() {
+        val kleuren = uiterlijk.achtergrond
+        val midden = Kleur.meng(kleuren.onder, kleuren.boven, .2f)
+        alles.background = GradientDrawable(
+            GradientDrawable.Orientation.BL_TR, intArrayOf(kleuren.onder, midden, kleuren.boven),
+        )
+        datum.visibility = if (uiterlijk.datum) View.VISIBLE else View.INVISIBLE
+        vormRooster()
     }
 
     // ---------------------------------------------------------------- Bijwerken
@@ -528,11 +595,14 @@ class MainActivity : Activity() {
     private fun toonHulp() {
         val tekst = when {
             voorVerplaatsen != null -> R.string.hulp_verplaatsen
+            bijUiterlijk -> R.string.hulp_uiterlijk
             aanpassen -> R.string.hulp_aanpassen
             else -> R.string.hulp_thuis
         }
         hulp.text = getText(tekst)
-        hulp.visibility = if (aantal() == 0 || melding.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
+        // Bij verplaatsen en Aanpassen blijft de uitleg altijd staan.
+        val nodig = uiterlijk.uitleg || aanpassen || voorVerplaatsen != null
+        hulp.visibility = if (!nodig || aantal() == 0 || melding.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
     }
 
     /** Zet alle vakken goed. Bestaande vakken worden opnieuw gebruikt. */
@@ -548,22 +618,24 @@ class MainActivity : Activity() {
             }.apply {
                 app = apps[pakket]
                 plaatje = plaatjes[pakket]?.second
-                groot = opslag.kolommen == 3
+                tekst = if (uiterlijk.namen) uiterlijk.tegels.tekst else 0
             }
         }
         if (aanpassen) {
-            aanpasRooster.vakken = alleApps().map { pakket ->
+            aanpasRooster.vakken = if (bijUiterlijk) keuzeRijen() else alleApps().map { pakket ->
                 rijen.getOrPut(pakket) {
                     Rij(this, maat).apply { setOnClickListener { tikOpRij(pakket) } }
                 }.apply {
                     naam = naam(pakket)
                     aan = pakket !in indeling.verborgen
+                    staat = getString(if (aan == true) R.string.op_scherm else R.string.verborgen)
                 }
             }
         }
         leeg.text = getString(if (gezocht) R.string.leeg else R.string.zoeken)
         leeg.visibility = if (!aanpassen && thuisRooster.vakken.isEmpty()) View.VISIBLE else View.GONE
-        aanpasKnoppen[0].setText(if (opslag.kolommen == 4) R.string.tegels_groter else R.string.tegels_kleiner)
+        aanpasTitel.setText(if (bijUiterlijk) R.string.uiterlijk else R.string.aanpassen)
+        aanpasKnoppen[0].setText(if (bijUiterlijk) R.string.apps else R.string.uiterlijk)
         aanpasKnoppen[1].setText(if (erIsEenNieuwe()) R.string.nieuwe_versie else R.string.bijwerken)
         toonHulp()
     }
@@ -571,18 +643,22 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- Het scherm opbouwen
 
     private fun vormRooster() {
-        val groot = opslag.kolommen == 3
-        thuisRooster.vorm(opslag.kolommen, maat.px(if (groot) 270 else 228), maat.px(36), 2)
-        thuisVenster.layoutParams = thuisVenster.layoutParams.apply { height = maat.px(if (groot) 650 else 600) }
+        val tegels = uiterlijk.tegels
+        val hoogte = Tegel.beeldHoogte(tegelBreedte()) + if (uiterlijk.namen) maat.px(tegels.tekst + 26) else 0
+        thuisRooster.vorm(tegels.opRij, hoogte, maat.px(TUSSEN), tegels.rijen)
+    }
+
+    private fun tegelBreedte(): Int {
+        val n = uiterlijk.tegels.opRij
+        return (maat.px(1920) - 2 * maat.px(96) - (n - 1) * maat.px(TUSSEN)) / n
     }
 
     private fun bouwScherm(): View {
-        val alles = FrameLayout(this)
-        alles.setBackgroundColor(DONKER)
+        alles = FrameLayout(this)
 
         thuisLaag = FrameLayout(this)
-        klok = tekst(132, vet = true).apply { fontFeatureSettings = "tnum" }
-        datum = tekst(44).apply { setTextColor(LICHT); setPadding(maat.px(28), maat.px(44), 0, 0) }
+        klok = tekst(80, vet = true).apply { fontFeatureSettings = "tnum" }
+        datum = tekst(36).apply { setTextColor(GRIJS); setPadding(maat.px(24), maat.px(24), 0, 0) }
         thuisKnoppen = listOf(
             knop(R.string.aanpassen, R.drawable.ic_aanpassen) { toonAanpassen(true) },
             knop(R.string.instellingen, R.drawable.ic_instellingen) {
@@ -592,35 +668,31 @@ class MainActivity : Activity() {
         thuisLaag.addView(bovenbalk(listOf(klok, datum), thuisKnoppen), balkPlek())
         thuisRooster = Rooster(this)
         thuisVenster = venster(thuisRooster)
-        thuisLaag.addView(thuisVenster, FrameLayout.LayoutParams(MATCH_PARENT, maat.px(600)).apply { topMargin = maat.px(270) })
-        vormRooster()
+        thuisLaag.addView(thuisVenster, FrameLayout.LayoutParams(MATCH_PARENT, maat.px(785)).apply { topMargin = maat.px(165) })
         leeg = tekst(52).apply { gravity = Gravity.CENTER }
         thuisLaag.addView(leeg, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
 
         aanpasLaag = FrameLayout(this).apply { visibility = View.GONE }
         aanpasKnoppen = listOf(
-            knop(R.string.tegels_groter) { wisselGrootte() },
+            knop(R.string.uiterlijk) { toonUiterlijk(!bijUiterlijk) },
             knop(R.string.bijwerken) { werkBij() },
             knop(R.string.gewoon_startscherm) {
-                ga(
-                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    getString(R.string.gewoon_startscherm),
-                )
+                naarGewoonStartscherm()
             },
         )
-        val titel = tekst(84, vet = true).apply { setText(R.string.aanpassen) }
-        aanpasLaag.addView(bovenbalk(listOf(titel), aanpasKnoppen), balkPlek())
-        aanpasRooster = Rooster(this).apply { vorm(3, maat.px(174), maat.px(30), 3) }
+        aanpasTitel = tekst(64, vet = true)
+        aanpasLaag.addView(bovenbalk(listOf(aanpasTitel), aanpasKnoppen), balkPlek())
+        aanpasRooster = Rooster(this).apply { vorm(AANPAS_KOLOMMEN, maat.px(124), maat.px(22), 5) }
         aanpasLaag.addView(
             venster(aanpasRooster),
-            FrameLayout.LayoutParams(MATCH_PARENT, maat.px(650)).apply { topMargin = maat.px(250) },
+            FrameLayout.LayoutParams(MATCH_PARENT, maat.px(785)).apply { topMargin = maat.px(165) },
         )
 
-        hulp = tekst(50).apply { setTextColor(LICHT) }
+        hulp = tekst(36).apply { setTextColor(GRIJS) }
         val onder = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
-        onder.setMargins(maat.px(96), 0, maat.px(96), maat.px(56))
+        onder.setMargins(maat.px(96), 0, maat.px(96), maat.px(54))
 
-        melding = tekst(52).apply {
+        melding = tekst(42).apply {
             setTextColor(DONKER)
             background = vlak(Color.WHITE, 20)
             setPadding(maat.px(36), maat.px(20), maat.px(36), maat.px(20))
@@ -636,27 +708,28 @@ class MainActivity : Activity() {
         alles.addView(hulp, onder)
         alles.addView(melding, meldingPlek)
         alles.addView(bouwMenu(), MATCH_PARENT, MATCH_PARENT)
+        pasUiterlijkToe()
         return alles
     }
 
     private fun bouwMenu(): View {
-        menuTitel = tekst(70, vet = true).apply { setPadding(0, 0, 0, maat.px(14)); maxLines = 2 }
+        menuTitel = tekst(52, vet = true).apply { setPadding(0, 0, 0, maat.px(14)); maxLines = 2 }
         menuKnoppen = listOf(
             R.string.verplaatsen to R.drawable.ic_verplaatsen,
             R.string.verbergen to R.drawable.ic_verbergen,
             R.string.info to R.drawable.ic_info,
             R.string.annuleren to R.drawable.ic_annuleren,
         ).mapIndexed { i, (naam, plaatje) ->
-            knop(naam, plaatje, grootte = 60, vlak = 0xFF5A4650.toInt(), groei = 1f) { kiesInMenu(i) }
+            knop(naam, plaatje, grootte = 44, vlak = VLAK, groei = 1f) { kiesInMenu(i) }
         }
         val blad = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = vlak(VLAK, 28)
-            val rand = maat.px(44)
+            background = vlak(VLAK_DICHT, 28)
+            val rand = maat.px(34)
             setPadding(rand, rand, rand, rand)
             addView(menuTitel, MATCH_PARENT, WRAP_CONTENT)
             menuKnoppen.forEach { knop ->
-                addView(knop, LinearLayout.LayoutParams(MATCH_PARENT, maat.px(124)).apply { topMargin = maat.px(18) })
+                addView(knop, LinearLayout.LayoutParams(MATCH_PARENT, maat.px(92)).apply { topMargin = maat.px(14) })
             }
         }
         menu = FrameLayout(this).apply {
@@ -664,13 +737,13 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = false
             visibility = View.GONE
-            addView(blad, FrameLayout.LayoutParams(maat.px(920), WRAP_CONTENT, Gravity.CENTER))
+            addView(blad, FrameLayout.LayoutParams(maat.px(680), WRAP_CONTENT, Gravity.CENTER))
         }
         return menu
     }
 
-    private fun balkPlek() = FrameLayout.LayoutParams(MATCH_PARENT, maat.px(150)).apply {
-        topMargin = maat.px(66)
+    private fun balkPlek() = FrameLayout.LayoutParams(MATCH_PARENT, maat.px(100)).apply {
+        topMargin = maat.px(54)
     }
 
     private fun bovenbalk(links: List<View>, rechts: List<View>) = LinearLayout(this).apply {
@@ -683,7 +756,7 @@ class MainActivity : Activity() {
             addView(view, LinearLayout.LayoutParams(if (laatste) 0 else WRAP_CONTENT, WRAP_CONTENT, if (laatste) 1f else 0f))
         }
         rechts.forEach { view ->
-            addView(view, LinearLayout.LayoutParams(WRAP_CONTENT, maat.px(100)).apply { leftMargin = maat.px(28) })
+            addView(view, LinearLayout.LayoutParams(WRAP_CONTENT, maat.px(72)).apply { leftMargin = maat.px(20) })
         }
     }
 
@@ -692,7 +765,7 @@ class MainActivity : Activity() {
         // De rand van een gekozen vak steekt iets uit. Die mag het raam niet afknippen.
         clipToPadding = false
         clipChildren = false
-        setPadding(maat.px(96), maat.px(34), maat.px(96), 0)
+        setPadding(maat.px(96), maat.px(40), maat.px(96), 0)
         addView(rooster, MATCH_PARENT, WRAP_CONTENT)
     }
 
@@ -704,14 +777,14 @@ class MainActivity : Activity() {
     }
 
     private fun knop(
-        naam: Int, plaatje: Int = 0, grootte: Int = 46, vlak: Int = VLAK, groei: Float = 1.04f, bijOk: () -> Unit,
+        naam: Int, plaatje: Int = 0, grootte: Int = 36, vlak: Int = VLAK, groei: Float = 1.04f, bijOk: () -> Unit,
     ) = tekst(grootte).apply {
         val gekozen = intArrayOf(android.R.attr.state_focused)
         val kleuren = ColorStateList(arrayOf(gekozen, intArrayOf()), intArrayOf(DONKER, Color.WHITE))
         setText(naam)
         setTextColor(kleuren)
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(maat.px(30), 0, maat.px(30), 0)
+        setPadding(maat.px(24), 0, maat.px(24), 0)
         background = StateListDrawable().apply {
             addState(gekozen, vlak(Color.WHITE, 18))
             addState(intArrayOf(), vlak(vlak, 18))
@@ -721,7 +794,7 @@ class MainActivity : Activity() {
             beeld.setTintList(kleuren)
             beeld.setBounds(0, 0, maat.px(grootte), maat.px(grootte))
             setCompoundDrawables(beeld, null, null, null)
-            compoundDrawablePadding = maat.px(20)
+            compoundDrawablePadding = maat.px(16)
         }
         isFocusable = true
         isFocusableInTouchMode = true
@@ -740,6 +813,9 @@ class MainActivity : Activity() {
     private companion object {
         val NL: Locale = Locale.forLanguageTag("nl-NL")
         val OK_KNOPPEN = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
-        const val LICHT = 0xFFD9CBD1.toInt()
+        /** Google TV en het oudere Android TV. */
+        val STARTSCHERMEN = listOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
+        const val AANPAS_KOLOMMEN = 4
+        const val TUSSEN = 30
     }
 }

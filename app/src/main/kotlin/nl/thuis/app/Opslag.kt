@@ -13,9 +13,9 @@ class Opslag(context: Context) {
             .putString("verborgen", nieuw.verborgen.joinToString("\n"))
             .apply()
 
-    var kolommen: Int
-        get() = if (la.getInt("kolommen", 4) == 3) 3 else 4
-        set(nieuw) = la.edit().putInt("kolommen", nieuw).apply()
+    var uiterlijk: Uiterlijk
+        get() = Uiterlijk.uitTekst(la.getString("uiterlijk", null).orEmpty())
+        set(nieuw) = la.edit().putString("uiterlijk", nieuw.naarTekst()).apply()
 
     /** De apps van de vorige keer. Zo staat het scherm er meteen. */
     var apps: List<App>

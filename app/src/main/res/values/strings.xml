@@ -4,8 +4,26 @@
 
     <string name="aanpassen">Aanpassen</string>
     <string name="instellingen">Instellingen</string>
-    <string name="tegels_groter">Tegels groter</string>
-    <string name="tegels_kleiner">Tegels kleiner</string>
+    <string name="uiterlijk">Uiterlijk</string>
+    <string name="apps">Apps</string>
+    <string name="aan">Aan</string>
+    <string name="uit">Uit</string>
+    <string name="keuze_tegels">Tegels</string>
+    <string name="keuze_achtergrond">Achtergrond</string>
+    <string name="keuze_namen">Namen van apps</string>
+    <string name="keuze_datum">Datum</string>
+    <string name="keuze_uitleg">Uitleg onderaan</string>
+    <string-array name="tegels">
+        <item>Klein, 7 op een rij</item>
+        <item>Gewoon, 6 op een rij</item>
+        <item>Groot, 4 op een rij</item>
+    </string-array>
+    <string-array name="achtergronden">
+        <item>Paars</item>
+        <item>Blauw</item>
+        <item>Groen</item>
+        <item>Zwart</item>
+    </string-array>
     <string name="bijwerken">Bijwerken</string>
     <string name="nieuwe_versie">Nieuwe versie</string>
     <string name="gewoon_startscherm">Gewoon startscherm</string>
@@ -22,13 +40,13 @@
     <string name="hulp_verplaatsen"><b>Pijltjes</b> verplaatsen\u2003\u2003<b>OK</b> vastzetten\u2003\u2003<b>Terug</b> toch niet</string>
     <string name="hulp_aanpassen"><b>OK</b> tonen of verbergen\u2003\u2003<b>Terug</b> klaar</string>
 
+    <string name="hulp_uiterlijk"><b>OK</b> volgende keuze\u2003\u2003<b>Terug</b> klaar</string>
+
     <string name="zoeken">Je apps worden opgezocht…</string>
     <string name="leeg">Er staan geen apps op het scherm. Kies Aanpassen.</string>
     <string name="staat_hier">%1$s staat nu hier.</string>
     <string name="is_verborgen">%1$s is verborgen. Druk op Terug voor herstel.\nLater terughalen? Kies Aanpassen.</string>
     <string name="staat_weer">%1$s staat er weer.</string>
-    <string name="drie_op_rij">Er staan nu 3 grote tegels op een rij.</string>
-    <string name="vier_op_rij">Er staan nu 4 tegels op een rij.</string>
     <string name="opent_niet">%1$s kan niet openen.</string>
 
     <string name="versie_kijken">Kijken of er een nieuwe versie is…</string>

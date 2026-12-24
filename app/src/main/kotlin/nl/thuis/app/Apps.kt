@@ -9,6 +9,11 @@ import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import java.util.Locale
 
 /** Eén app op de Chromecast. */
@@ -69,23 +74,52 @@ class AppZoeker(private val context: Context) {
         null // Net verwijderd terwijl we keken.
     }
 
-    /** Het plaatje van een app, precies zo groot als nodig. Null als de app er geen heeft. */
-    fun plaatje(app: App, maat: Int): Bitmap? = try {
+    /**
+     * Haalt het brede tv-plaatje van een app op. Heeft een app dat niet, dan het gewone
+     * plaatje. Precies zo groot als nodig, want dat scheelt geheugen.
+     */
+    fun plaatje(app: App, breed: Int, hoog: Int, ronding: Float): Plaatje? = try {
         val info = pm.getActivityInfo(ComponentName(app.pakket, app.scherm), 0)
-        if (info.iconResource == 0) null
-        else {
-            val tekening = info.loadIcon(pm)
-            val bitmap = Bitmap.createBitmap(maat, maat, Bitmap.Config.ARGB_8888)
-            tekening.setBounds(0, 0, maat, maat)
-            tekening.draw(Canvas(bitmap))
-            bitmap
+        val banner = if (info.bannerResource != 0) info.loadBanner(pm) else null
+        when {
+            banner != null -> Plaatje(teken(banner, breed, hoog, ronding), true)
+            info.iconResource != 0 -> (hoog * 6 / 10).let { Plaatje(teken(info.loadIcon(pm), it, it, ronding / 2), false) }
+            else -> null
         }
     } catch (e: PackageManager.NameNotFoundException) {
         null
     } catch (e: RuntimeException) {
         null // Een kapot plaatje van een andere app mag Thuis niet laten stoppen.
     }
+
+    /**
+     * Vult het hele vak. Wat niet past, valt er netjes buiten.
+     * De ronde hoeken maken we hier al, op de achtergrond. Dan hoeft de Chromecast dat
+     * niet bij elk beeld opnieuw te doen, en blijft het schuiven soepel.
+     */
+    private fun teken(tekening: Drawable, breed: Int, hoog: Int, ronding: Float): Bitmap {
+        val bitmap = Bitmap.createBitmap(breed, hoog, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val kwast = Paint(Paint.ANTI_ALIAS_FLAG)
+        val vak = RectF(0f, 0f, breed.toFloat(), hoog.toFloat())
+        canvas.drawRoundRect(vak, ronding, ronding, kwast)
+        kwast.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.saveLayer(vak, kwast)
+        val eigenB = tekening.intrinsicWidth.takeIf { it > 0 } ?: breed
+        val eigenH = tekening.intrinsicHeight.takeIf { it > 0 } ?: hoog
+        val schaal = maxOf(breed / eigenB.toFloat(), hoog / eigenH.toFloat())
+        val b = Math.round(eigenB * schaal)
+        val h = Math.round(eigenH * schaal)
+        tekening.setBounds((breed - b) / 2, (hoog - h) / 2, (breed + b) / 2, (hoog + h) / 2)
+        tekening.draw(canvas)
+        canvas.restore()
+        bitmap.prepareToDraw()
+        return bitmap
+    }
 }
+
+/** Een plaatje om op een tegel te zetten. [breed] = het tv-plaatje, dat de hele tegel vult. */
+class Plaatje(val beeld: Bitmap, val breed: Boolean)
 
 /** Kiest een rustige tegelkleur die bij het plaatje past. Witte letters blijven altijd leesbaar. */
 object Kleur {
@@ -112,6 +146,19 @@ object Kleur {
         val beste = gewicht.indices.maxByOrNull { gewicht[it] } ?: return NEUTRAAL
         if (gewicht[beste] < gekeken * 0.04f || gewicht[beste] == 0f) return NEUTRAAL
         return rustig(tint[beste] / gewicht[beste])
+    }
+
+    /** Dezelfde kleur, maar licht. Voor de rand om de gekozen app. */
+    fun gloed(kleur: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(kleur, hsv)
+        hsv[2] = 1f
+        return Color.HSVToColor(hsv)
+    }
+
+    fun meng(a: Int, b: Int, deel: Float): Int {
+        fun stuk(kleur: (Int) -> Int) = Math.round(kleur(a) + (kleur(b) - kleur(a)) * deel)
+        return Color.rgb(stuk(Color::red), stuk(Color::green), stuk(Color::blue))
     }
 
     /** Maakt de kleur donkerder tot wit er goed op te lezen is. */

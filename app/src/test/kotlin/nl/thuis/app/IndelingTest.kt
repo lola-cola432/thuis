@@ -55,4 +55,18 @@ class IndelingTest {
         listOf("", "12", "12 400 kort", "0 400 $getal", "12 -1 $getal", "12 99999999999 $getal", "<html> 1 $getal")
             .forEach { assertNull(it, Uitgave.lees(it)) }
     }
+
+    @Test fun `uiterlijk bewaren en kapotte opslag`() {
+        val eigen = Uiterlijk(Tegels.KLEIN, Achtergrond.ZWART, namen = false, datum = false, uitleg = false)
+        assertEquals(eigen, Uiterlijk.uitTekst(eigen.naarTekst()))
+        assertEquals(Uiterlijk(), Uiterlijk.uitTekst(""))
+        assertEquals(Uiterlijk(Tegels.GROOT), Uiterlijk.uitTekst("GROOT,ROZE,misschien"))
+    }
+
+    @Test fun `elke keuze komt weer bij het begin uit`() {
+        Keuze.entries.forEach { keuze ->
+            val rond = generateSequence(Uiterlijk()) { it.volgende(keuze) }.drop(1).take(4).toList()
+            assertEquals(true, Uiterlijk() in rond)
+        }
+    }
 }
