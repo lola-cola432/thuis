@@ -71,7 +71,17 @@ def wacht(test, wat, seconden=30):
 
 
 def staat_er(tekst, seconden=30):
-    wacht(lambda: any(tekst in t for t, _, _ in scherm()), f"'{tekst}' staat er", seconden)
+    gezien = {}
+
+    def kijk():
+        nu = [t for t, _, _ in scherm() if t]
+        gezien.update(dict.fromkeys(nu))
+        return any(tekst in t for t in nu)
+    try:
+        wacht(kijk, f"'{tekst}' staat er", seconden)
+    except SystemExit:
+        print("Gezien:", list(gezien))
+        raise
 
 
 def is_gekozen(tekst):
@@ -107,8 +117,9 @@ def bedienen(apk):
     # Het startscherm moet zonder internet werken.
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
-    # De nep-tv heeft ook nog een kabel. Die leidt nu naar een dood adres.
-    shell("settings", "put", "global", "http_proxy", "127.0.0.1:9")
+    # De nep-tv heeft ook nog een kabel. Android houdt daarom al het internet voor Thuis tegen.
+    print(shell("cmd", "connectivity", "set-chain3-enabled", "true"),
+          shell("cmd", "connectivity", "set-package-networking-enabled", "false", APP))
     shell("logcat", "-c")
     print("eerste keer openen:", start(), "ms")
     staat_er("Aanpassen")
