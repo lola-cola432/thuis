@@ -393,8 +393,20 @@ def home_knop(apk):
     while shell("getprop", "sys.boot_completed").strip() != "1" and time.time() < einde:
         time.sleep(1)
     klaar = time.time()
-    thuis_blijft("na het opstarten staat Thuis er vanzelf")
-    print(f"opstarten: {klaar - begin:.0f} s, Thuis in beeld en 4 s gebleven na nog {time.time() - klaar:.0f} s")
+    print(f"Android klaar na {klaar - begin:.0f} s")
+    # Vlak na het opstarten wisselt het beeld nog. Thuis moet er daarna 8 seconden achter elkaar staan.
+    verloop, sinds = [], None
+    while time.time() - klaar < 90 and not (sinds and time.time() - sinds > 8):
+        nu = voorop()
+        if not verloop or verloop[-1][1] != nu:
+            verloop.append((round(time.time() - klaar, 1), nu))
+        sinds = (sinds or time.time()) if nu == APP else None
+        time.sleep(.3)
+    print("verloop na opstarten:", verloop)
+    if not sinds:
+        print(shell("logcat", "-d", "-t", "300", "ActivityTaskManager:I", "ActivityManager:W", "AndroidRuntime:E", "*:S"))
+        stop("na het opstarten blijft Thuis niet staan")
+    print("goed: na het opstarten staat Thuis er vanzelf")
     foto("12-na-opstarten")
     shell("am", "start", "-a", "android.settings.SETTINGS")
     time.sleep(3)
