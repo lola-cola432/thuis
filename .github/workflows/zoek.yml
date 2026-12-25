@@ -21,4 +21,4 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash test/zoek.sh app/build/outputs/apk/release/app-release.apk
+          script: python3 test/nep_tv.py home app/build/outputs/apk/release/app-release.apk
