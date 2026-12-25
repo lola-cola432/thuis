@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     /** Hier staat hoe ver een foto of app is die binnenkomt. */
     private var stuurStand: TextView? = null
     private val tegels = HashMap<String, Tegel>()
+    private val koppen = HashMap<Groep, TextView>()
     private val rijen = ArrayList<Rij>()
     /** De achtergrond die er nu staat. */
     private var getekend: Achtergrond? = null
@@ -234,9 +235,11 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- Lijsten en kiezen
 
     private fun zichtbaar() = indeling.zichtbaar(apps.keys)
+    private fun blokken() = indeling.blokken(apps.keys)
     private fun aantal() = zichtbaar().size
     private fun gekozenApp() = if (opKnoppen) null else zichtbaar().getOrNull(plek)
     private fun kolommen() = uiterlijk.tegels.opRij
+    private fun groottes() = blokken().map { it.second.size }
 
     /** Zet de keuze op een app. Zijn er geen apps, dan gaat hij naar de knoppen. */
     private fun kies(nieuw: Int, meteen: Boolean = false) {
@@ -278,12 +281,13 @@ class MainActivity : Activity() {
                 Richting.RECHTS -> kiesKnop(plek + 1)
                 Richting.OP -> Unit
                 Richting.NEER -> if (aantal() > 0) {
-                    kies(if (plek == 0) 0 else kolommen() - 1)
+                    // Rechtsboven zit boven het eind van de eerste rij.
+                    kies(if (plek == 0) 0 else Navigatie.rijen(kolommen(), groottes()).first().last)
                 }
             }
             return
         }
-        val doel = Navigatie.stap(plek, richting, kolommen(), aantal(), voorVerplaatsen != null)
+        val doel = Navigatie.stap(plek, richting, kolommen(), groottes(), voorVerplaatsen != null)
         when {
             doel == plek -> Unit
             doel == Navigatie.NAAR_BOVEN -> kiesKnop(plek % kolommen() * thuisKnoppen.size / kolommen())
@@ -362,6 +366,9 @@ class MainActivity : Activity() {
                 Optie(R.string.verbergen, R.drawable.ic_verbergen) { if (pakket in zichtbaar()) verberg(app) },
                 Optie(if (pagina != null) R.string.bijwerken else R.string.bijwerken_in_app, R.drawable.ic_bijwerken) {
                     ga(pagina ?: app.openen(), app.naam)
+                },
+                Optie(R.string.groep_kiezen, R.drawable.ic_groep) {
+                    if (pakket in zichtbaar()) openLijst(instellingen.kiesGroep(pakket, app.naam))
                 },
                 Optie(R.string.info, R.drawable.ic_info) {
                     ga(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pakket, null)), app.naam)
@@ -504,7 +511,8 @@ class MainActivity : Activity() {
         val lijst = lijsten.lastOrNull()
         if (lijst == null) {
             // Eerst de keuze terugzetten, dan pas het paneel weg. Anders kiest Android zelf iets.
-            kiesKnop(0)
+            // Kwam je van een app, dan ga je terug naar die app.
+            if (opKnoppen) kiesKnop(plek) else kies(plek)
             paneel.visibility = View.GONE
             toonHulp()
         } else {
@@ -551,6 +559,24 @@ class MainActivity : Activity() {
             verbergMelding()
             verander(if (pakket in indeling.verborgen) indeling.toon(pakket) else indeling.verberg(pakket))
         }
+        override fun groep(pakket: String) = indeling.groep(pakket)
+        override fun groepen(): List<Pair<Groep, Int>> {
+            val gebruikt = blokken().map { it.first to it.second.size }
+            return gebruikt + (Groep.entries - gebruikt.map { it.first }.toSet()).map { it to 0 }
+        }
+        override fun zetInGroep(pakket: String, groep: Groep) {
+            verbergMelding()
+            val gekozen = gekozenApp()
+            verander(indeling.zetIn(pakket, groep))
+            blijfBij(gekozen)
+        }
+        override fun verschuifGroep(groep: Groep, stap: Int) {
+            verbergMelding()
+            val gekozen = gekozenApp()
+            verander(indeling.verschuif(groep, stap, blokken().map { it.first }))
+            blijfBij(gekozen)
+        }
+        override fun terug() = sluitLijst()
         override fun erIsEenNieuweVersie() = erIsEenNieuwe()
         override fun werkBij() = this@MainActivity.werkBij()
         override fun nieuweApps() = toonNieuweApps()
@@ -573,6 +599,11 @@ class MainActivity : Activity() {
             vraag(R.string.standaard_vraag, R.string.standaard_uitleg, R.string.standaard_ja) {
                 zetTerug(Kopie(Indeling(), Uiterlijk()), R.string.standaard_klaar)
             }
+    }
+
+    /** Een app kan opschuiven als er een groep verandert. De keuze gaat dan mee. */
+    private fun blijfBij(pakket: String?) {
+        if (pakket != null) kies(zichtbaar().indexOf(pakket).coerceAtLeast(0))
     }
 
     private fun vraag(titel: Int, uitleg: Int, ja: Int, doe: () -> Unit) = openMenu(
@@ -892,10 +923,23 @@ class MainActivity : Activity() {
                 hoek = uiterlijk.hoeken.maat
             }
         }
+        zetKoppen()
         tekenPaneel()
         leeg.text = getString(if (gezocht) R.string.leeg else R.string.zoeken)
         leeg.visibility = if (thuisRooster.vakken.isEmpty()) View.VISIBLE else View.GONE
         toonHulp()
+    }
+
+    /** Zolang je geen groepen maakt, staan er ook geen kopjes. */
+    private fun zetKoppen() {
+        val blokken = blokken()
+        val metKoppen = blokken.any { it.first != Groep.OVERIG }
+        val namen = resources.getStringArray(R.array.groepen)
+        thuisRooster.zetGroepen(blokken.map { it.second.size }, if (!metKoppen) emptyList() else blokken.map { (groep, _) ->
+            koppen.getOrPut(groep) {
+                tekst(KOP, vet = true).apply { text = namen[groep.ordinal]; gravity = Gravity.TOP; maxLines = 1 }
+            }.apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, maat.f(KOP) * uiterlijk.letters.keer) }
+        })
     }
 
     // ---------------------------------------------------------------- Het scherm opbouwen
@@ -904,9 +948,9 @@ class MainActivity : Activity() {
         val tegels = uiterlijk.tegels
         val hoogte = Tegel.beeldHoogte(tegelBreedte()) + if (uiterlijk.namen) maat.px(naamGrootte() + 26) else 0
         val tussen = maat.px(uiterlijk.ruimte.maat)
-        // Zoveel hele rijen passen er. De rest komt in beeld door omlaag te gaan.
-        val rijen = (maat.px(ONDER - BOVEN) + tussen) / (hoogte + tussen)
-        thuisRooster.vorm(tegels.opRij, hoogte, tussen, rijen)
+        thuisRooster.kopHoogte = Math.round(maat.f(KOP) * uiterlijk.letters.keer) + maat.px(32)
+        // Wat niet past, komt in beeld door omlaag te gaan.
+        thuisRooster.vorm(tegels.opRij, hoogte, tussen, maat.px(ONDER - BOVEN))
     }
 
     private fun tegelBreedte(): Int {
@@ -967,7 +1011,7 @@ class MainActivity : Activity() {
         paneelTitel = tekst(46, vet = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         paneelRooster = Rooster(this).apply {
             val hoogte = resources.displayMetrics.heightPixels - boven - maat.px(40)
-            vorm(1, maat.px(REGEL), maat.px(REGEL_TUSSEN), hoogte / maat.px(REGEL + REGEL_TUSSEN))
+            vorm(1, maat.px(REGEL), maat.px(REGEL_TUSSEN), hoogte)
         }
         paneel = FrameLayout(this).apply {
             setBackgroundColor(PANEEL_KLEUR)
@@ -1064,8 +1108,10 @@ class MainActivity : Activity() {
         val STARTSCHERMEN = listOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
         /** Hoe breed het paneel met instellingen is. */
         const val PANEEL = 640
-        const val REGEL = 100
+        const val REGEL = 90
         const val REGEL_TUSSEN = 12
+        /** Zo groot zijn de letters van een kopje boven een groep. */
+        const val KOP = 34
         /** Links en rechts blijft altijd evenveel vrij. */
         const val ZIJKANT = 96
         /** Hier begint de eerste rij, en hier houdt het deel met de tegels op. */

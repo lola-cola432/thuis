@@ -6,6 +6,27 @@
     <string name="instellingen">Instellingen</string>
     <string name="apps">Apps</string>
     <string name="apps_uitleg">Kies wat je ziet</string>
+    <string name="groepen">Groepen</string>
+    <string name="groepen_uitleg">Zet apps bij elkaar</string>
+    <string name="groep_kiezen">Groep kiezen</string>
+    <string name="groep_van">Groep: %1$s</string>
+    <string name="groep_omhoog">Groep omhoog</string>
+    <string name="groep_omlaag">Groep omlaag</string>
+    <string name="groep_plek">Nu op plek %1$d van %2$d</string>
+    <string name="groep_leeg">Nog geen apps</string>
+    <string name="groep_een">1 app</string>
+    <string name="groep_aantal">%1$d apps</string>
+    <string-array name="groepen">
+        <item>Favorieten</item>
+        <item>Films en series</item>
+        <item>Tv kijken</item>
+        <item>Muziek</item>
+        <item>Spelletjes</item>
+        <item>Kinderen</item>
+        <item>Sport</item>
+        <item>Nieuws</item>
+        <item>Andere apps</item>
+    </string-array>
     <string name="scherm">Scherm</string>
     <string name="scherm_uitleg">Letters, datum en uitleg</string>
     <string name="nieuwe_apps_kort">Play Store, telefoon of computer</string>
@@ -88,7 +109,7 @@
     <string name="op_scherm">Op het scherm</string>
     <string name="verborgen">Verborgen</string>
 
-    <string name="hulp_thuis"><b>OK</b> openen\u2003\u2003<b>OK lang</b> verplaatsen, bijwerken en meer</string>
+    <string name="hulp_thuis"><b>OK</b> openen\u2003\u2003<b>OK lang</b> verplaatsen, groep kiezen en meer</string>
     <string name="hulp_verplaatsen"><b>Pijltjes</b> verplaatsen\u2003\u2003<b>OK</b> vastzetten\u2003\u2003<b>Terug</b> toch niet</string>
     <string name="hulp_paneel"><b>OK</b> kiezen\u2003\u2003<b>Terug</b> één stap terug</string>
 

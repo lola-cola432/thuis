@@ -213,13 +213,13 @@ class Rij(context: Context, maat: Maat) : Vak(context, maat) {
         letters.typeface = maat.vet
         letters.textSize = maat.f(34)
         val naam = TextUtils.ellipsize(regel.naam, letters, ruimte, TextUtils.TruncateAt.END)
-        canvas.drawText(naam, 0, naam.length, links, if (alleen) y + maat.f(12) else y - maat.f(5), letters)
+        canvas.drawText(naam, 0, naam.length, links, if (alleen) y + maat.f(12) else y - maat.f(6), letters)
         if (alleen) return
         letters.typeface = maat.gewoon
         letters.textSize = maat.f(29)
         letters.color = if (isFocused) DONKER else GRIJS
         val staat = TextUtils.ellipsize(regel.staat, letters, ruimte, TextUtils.TruncateAt.END)
-        canvas.drawText(staat, 0, staat.length, links, y + maat.f(33), letters)
+        canvas.drawText(staat, 0, staat.length, links, y + maat.f(29), letters)
     }
 
     private fun tekenPijltje(canvas: Canvas, voor: Int) {
@@ -258,6 +258,7 @@ class Rij(context: Context, maat: Maat) : Vak(context, maat) {
 
 /**
  * Zet vakken in rijen, met rondom de ruimte die een gekozen vak nodig heeft ([Vak.uitsteek]).
+ * De vakken kunnen in groepen staan, met een kopje erboven.
  * Schuift mee, zodat het gekozen vak altijd in beeld is.
  * [vakken] is de volgorde op het scherm.
  */
@@ -270,25 +271,75 @@ class Rooster(context: Context) : ViewGroup(context) {
             field = nieuw
             requestLayout()
         }
+    /** Hoeveel vakken er in elke groep zitten. Leeg betekent: alles is één groep. */
+    private var groepen: List<Int> = emptyList()
+    /** Voor elke groep een kopje, of helemaal geen kopjes. */
+    private var koppen: List<View> = emptyList()
+    var kopHoogte = 0
     var kolommen = 4
     var hoogte = 0
     var tussen = 0
-    var rijenInBeeld = 2
+    /** Zo hoog is het stuk dat je ziet. */
+    var inBeeld = 0
 
-    fun vorm(kolommen: Int, hoogte: Int, tussen: Int, rijenInBeeld: Int) {
+    fun vorm(kolommen: Int, hoogte: Int, tussen: Int, inBeeld: Int) {
         this.kolommen = kolommen
         this.hoogte = hoogte
         this.tussen = tussen
-        this.rijenInBeeld = rijenInBeeld
+        this.inBeeld = inBeeld
         requestLayout()
     }
 
     fun schuifNaar(plek: Int, meteen: Boolean) {
-        val rijen = (vakken.size + kolommen - 1) / kolommen
-        val eerste = (plek / kolommen - 1).coerceIn(0, (rijen - rijenInBeeld).coerceAtLeast(0))
-        val y = -(eerste * (hoogte + tussen)).toFloat()
+        val rijen = rijen()
+        val gekozen = rijen.indexOfFirst { plek in it.vakken }
+        // Als het kan zie je ook de rij erboven. Onderaan blijft er geen lege ruimte over.
+        val eerste = (0..gekozen).firstOrNull { i ->
+            val onder = rijen[i].boven + inBeeld
+            rijen[gekozen].y + hoogte <= onder && (i >= gekozen - 1 || rijen.last().y + hoogte <= onder)
+        } ?: gekozen
+        val y = -(rijen.getOrNull(eerste)?.boven ?: 0).toFloat()
         animate().cancel()
-        if (meteen) translationY = y else if (translationY != y) animate().translationY(y).setDuration(160).start()
+        // Wat terugkomt is er meteen. Wat weggaat verdwijnt pas als het schuiven klaar is.
+        verstopRijen(minOf(eerste, eersteRij))
+        eersteRij = eerste
+        if (meteen || translationY == y) {
+            translationY = y
+            verstopRijen(eerste)
+        } else animate().translationY(y).setDuration(160).withEndAction { verstopRijen(eersteRij) }.start()
+    }
+
+    /** De bovenste rij die je ziet. */
+    private var eersteRij = 0
+
+    /** Zonder dit piept er boven de eerste rij nog een half stukje van een naam uit. */
+    private fun verstopRijen(tot: Int) = rijen().forEachIndexed { i, rij ->
+        val zien = if (i < tot) INVISIBLE else VISIBLE
+        rij.kop?.visibility = zien
+        for (plek in rij.vakken) vakken[plek].visibility = zien
+    }
+
+    fun zetGroepen(groepen: List<Int>, koppen: List<View>) {
+        if (groepen == this.groepen && koppen == this.koppen) return
+        (this.koppen - koppen.toSet()).forEach(::removeView)
+        koppen.forEach { if (it.parent == null) addView(it) }
+        this.groepen = groepen
+        this.koppen = koppen
+        requestLayout()
+    }
+
+    /** [boven] is waar de rij begint, met het kopje erbij. [y] is waar de vakken beginnen. */
+    private class Plek(val vakken: IntRange, val boven: Int, val y: Int, val kop: View?)
+
+    private fun rijen(): List<Plek> {
+        val groepen = groepen.ifEmpty { listOf(vakken.size) }
+        val begin = groepen.runningFold(0, Int::plus)
+        var boven = 0
+        return Navigatie.rijen(kolommen, groepen).map { rij ->
+            val kop = koppen.getOrNull(begin.indexOf(rij.first))
+            val y = boven + if (kop != null) kopHoogte else 0
+            Plek(rij, boven, y, kop).also { boven = y + hoogte + tussen }
+        }
     }
 
     private fun uitsteek() = vakken.firstOrNull()?.uitsteek ?: 0
@@ -297,22 +348,26 @@ class Rooster(context: Context) : ViewGroup(context) {
 
     override fun onMeasure(breedteSpec: Int, hoogteSpec: Int) {
         val breedte = MeasureSpec.getSize(breedteSpec)
-        val rijen = (vakken.size + kolommen - 1) / kolommen
         val extra = 2 * uitsteek()
         val b = MeasureSpec.makeMeasureSpec(vakBreedte(breedte) + extra, MeasureSpec.EXACTLY)
         val h = MeasureSpec.makeMeasureSpec(hoogte + extra, MeasureSpec.EXACTLY)
         vakken.forEach { it.measure(b, h) }
-        setMeasuredDimension(breedte, (rijen * (hoogte + tussen) - tussen).coerceAtLeast(0) + extra)
+        val kopBreed = MeasureSpec.makeMeasureSpec(breedte - extra, MeasureSpec.EXACTLY)
+        val kopHoog = MeasureSpec.makeMeasureSpec(kopHoogte, MeasureSpec.EXACTLY)
+        koppen.forEach { it.measure(kopBreed, kopHoog) }
+        setMeasuredDimension(breedte, (rijen().lastOrNull()?.let { it.y + hoogte } ?: 0) + extra)
     }
 
     override fun onLayout(veranderd: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val breedte = vakBreedte(r - l)
         val extra = 2 * uitsteek()
-        vakken.forEachIndexed { i, vak ->
-            // Zo komt de laatste kolom precies tegen de rechterkant uit.
-            val x = i % kolommen * (r - l - extra + tussen) / kolommen
-            val y = i / kolommen * (hoogte + tussen)
-            vak.layout(x, y, x + breedte + extra, y + hoogte + extra)
+        for (rij in rijen()) {
+            rij.kop?.layout(extra / 2, rij.boven + extra / 2, r - l - extra / 2, rij.y + extra / 2)
+            for (i in rij.vakken) {
+                // Zo komt de laatste kolom precies tegen de rechterkant uit.
+                val x = (i - rij.vakken.first) * (r - l - extra + tussen) / kolommen
+                vakken[i].layout(x, rij.y, x + breedte + extra, rij.y + hoogte + extra)
+            }
         }
     }
 }

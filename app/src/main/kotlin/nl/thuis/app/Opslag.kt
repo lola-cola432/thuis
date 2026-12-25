@@ -7,10 +7,16 @@ class Opslag(context: Context) {
     private val la = context.getSharedPreferences("thuis", Context.MODE_PRIVATE)
 
     var indeling: Indeling
-        get() = Indeling(regels("volgorde"), regels("verborgen").toSet())
+        get() = Indeling(
+            regels("volgorde"), regels("verborgen").toSet(),
+            Indeling.leesGroepen(la.getString("groepen", null).orEmpty()),
+            Indeling.leesRangorde(la.getString("rangorde", null).orEmpty()),
+        )
         set(nieuw) = la.edit()
             .putString("volgorde", nieuw.volgorde.joinToString("\n"))
             .putString("verborgen", nieuw.verborgen.joinToString("\n"))
+            .putString("groepen", nieuw.groepenTekst())
+            .putString("rangorde", nieuw.rangordeTekst())
             .apply()
 
     var uiterlijk: Uiterlijk

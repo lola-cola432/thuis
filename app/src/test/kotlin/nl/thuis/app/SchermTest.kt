@@ -176,7 +176,7 @@ class SchermTest {
         foto("3-menu")
         druk(OP, LINKS)
         assertEquals("Verplaatsen", gekozen())
-        druk(NEER, NEER, NEER, NEER, NEER)
+        druk(NEER, NEER, NEER, NEER, NEER, NEER)
         assertEquals("Annuleren", gekozen())
         druk(OK)
         assertEquals("Disney+", gekozen())
@@ -225,7 +225,7 @@ class SchermTest {
 
     @Test fun `eigen foto sturen vanaf de telefoon`() {
         open()
-        druk(OP, OK, NEER, NEER, OK, *IntArray(9) { NEER }, OK)
+        druk(OP, OK, NEER, NEER, NEER, OK, *IntArray(9) { NEER }, OK)
         assertEquals("Klaar", gekozen())
         foto("8-sturen")
         val code = code()
@@ -249,7 +249,7 @@ class SchermTest {
     @Test fun `iets anders dan een app wordt niet geinstalleerd`() {
         shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
         open()
-        druk(OP, OK, NEER, NEER, NEER, NEER)
+        druk(OP, OK, NEER, NEER, NEER, NEER, NEER)
         assertEquals("Nieuwe apps. Play Store, telefoon of computer", gekozen())
         druk(OK)
         foto("8-nieuwe-apps")
@@ -331,7 +331,7 @@ class SchermTest {
 
     @Test fun `keuzes in het paneel zie je meteen en blijven bewaard`() {
         open()
-        druk(OP, OK, NEER)
+        druk(OP, OK, NEER, NEER)
         assertEquals("Tegels. Gewoon, 8 op een rij", gekozen())
         druk(RECHTS, OK)
         assertEquals("Gewoon, 8 op een rij", gekozen())
@@ -358,12 +358,89 @@ class SchermTest {
         foto("7-rond-en-groot")
     }
 
+    @Test fun `groepen maken, ordenen en erin lopen`() {
+        open()
+        // Een app in een groep zetten met OK lang. Je blijft bij die app.
+        druk(RECHTS); okLang(); druk(NEER, NEER, NEER)
+        assertEquals("Groep kiezen", gekozen())
+        druk(OK)
+        assertTrue(staatEr("Groep: Netflix"))
+        assertEquals("Andere apps", gekozen())
+        druk(OP, OP, OP, OP, OP, OP, OP)
+        assertEquals("Films en series", gekozen())
+        foto("10-groep-kiezen")
+        druk(OK)
+        assertEquals("Netflix", gekozen())
+        assertTrue(staatEr("Films en series"))
+        assertTrue(staatEr("Andere apps"))
+        druk(NEER)
+        assertEquals("Disney+", gekozen())
+        druk(OP)
+        assertEquals("Netflix", gekozen())
+
+        // Meer apps tegelijk, via Aanpassen.
+        druk(OP, OK, NEER)
+        assertEquals("Groepen. Zet apps bij elkaar", gekozen())
+        druk(OK)
+        assertEquals("Films en series. 1 app", gekozen())
+        druk(NEER, NEER, NEER, NEER)
+        assertEquals("Muziek. Nog geen apps", gekozen())
+        druk(OK, *IntArray(7) { NEER })
+        assertEquals("Spotify. Andere apps", gekozen())
+        druk(OK)
+        assertEquals("Spotify. Muziek", gekozen())
+        druk(NEER, NEER, NEER, OK)
+        assertEquals("YouTube Music. Muziek", gekozen())
+        druk(*IntArray(10) { OP })
+        assertEquals("Groep omhoog. Nu op plek 2 van 3", gekozen())
+        druk(OK)
+        assertEquals("Groep omhoog. Nu op plek 1 van 3", gekozen())
+        foto("10-groepen-ordenen")
+        assertEquals(listOf("Spotify", "YouTube Music", "Netflix", "Disney+").map(::pakket), volgorde().take(4))
+        druk(TERUG, TERUG, TERUG)
+        assertEquals("Aanpassen", gekozen())
+        druk(NEER)
+        assertEquals("Spotify", gekozen())
+        foto("10-groepen")
+
+        // Verplaatsen blijft binnen de groep.
+        okLang(); druk(OK, RECHTS, RECHTS, NEER, OK)
+        assertEquals(listOf("YouTube Music", "Spotify", "Netflix").map(::pakket), volgorde().take(3))
+        val bewaard = Opslag(context).indeling
+        assertEquals(bewaard, Kopie.uitTekst(Kopie(bewaard, Uiterlijk()).naarTekst())?.indeling)
+        druk(OP, RECHTS, NEER)
+        assertEquals("Spotify", gekozen())
+    }
+
+    @Test fun `groepen met grote tegels schuiven netjes mee`() {
+        Opslag(context).uiterlijk = Uiterlijk(Tegels.HEEL_GROOT, letters = Letters.HEEL_GROOT)
+        val i = Indeling(namen.map(::pakket))
+        Opslag(context).indeling = i.zetIn(pakket("Netflix"), Groep.FILMS).zetIn(pakket("Plex"), Groep.FILMS).zetIn(pakket("Spotify"), Groep.MUZIEK)
+        open()
+        foto("10-groot-boven")
+        repeat(4) {
+            druk(NEER)
+            val vak = tv.window.decorView.findFocus()
+            val hoek = IntArray(2).also(vak::getLocationInWindow)
+            val ruimte = (vak as Vak).uitsteek
+            assertTrue("${gekozen()} valt boven uit beeld", hoek[1] + ruimte >= 200)
+            assertTrue("${gekozen()} valt onder uit beeld", hoek[1] + vak.height - ruimte <= 955)
+        }
+        assertEquals("YouTube", gekozen())
+        foto("10-groot-onder")
+        assertFalse("de naam van een rij erboven piept eruit", alles().any { it.contentDescription == "Spotify" })
+        druk(OP, OP)
+        assertEquals("Spotify", gekozen())
+        druk(OP)
+        assertEquals("Netflix", gekozen())
+    }
+
     @Test fun `reservekopie maken, alles naar standaard, en terugzetten`() {
         Opslag(context).uiterlijk = Uiterlijk(Tegels.HEEL_GROOT, ruimte = Ruimte.RUIM)
         open()
         okLang(); druk(NEER, OK)
         val eigen = volgorde()
-        druk(OP, OK, *IntArray(6) { NEER })
+        druk(OP, OK, *IntArray(7) { NEER })
         assertEquals("Reservekopie. Nog geen kopie", gekozen())
         druk(OK, OK)
         assertTrue(staatEr("De kopie is gemaakt"))
@@ -398,7 +475,7 @@ class SchermTest {
         open()
         druk(OP, RECHTS, OK)
         assertEquals(Settings.ACTION_SETTINGS, shadowOf(tv).nextStartedActivity.action)
-        druk(NEER); okLang(); druk(NEER, NEER, NEER, OK)
+        druk(NEER); okLang(); druk(NEER, NEER, NEER, NEER, OK)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(tv).nextStartedActivity.action)
         druk(OP, LINKS, OK, *IntArray(9) { NEER })
         assertEquals("Gewoon startscherm", gekozen())

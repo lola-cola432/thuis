@@ -28,7 +28,7 @@ class IndelingTest {
     }
 
     private fun stap(plek: Int, r: Richting, n: Int = 6, verplaatsen: Boolean = false) =
-        Navigatie.stap(plek, r, 4, n, verplaatsen)
+        Navigatie.stap(plek, r, 4, listOf(n), verplaatsen)
 
     @Test fun `pijltjes blijven binnen het rooster`() {
         assertEquals(0, stap(0, Richting.LINKS))
@@ -47,6 +47,40 @@ class IndelingTest {
         assertEquals(0, stap(0, Richting.LINKS, verplaatsen = true))
         assertEquals(5, stap(5, Richting.RECHTS, verplaatsen = true))
         assertEquals(2, stap(2, Richting.OP, verplaatsen = true))
+    }
+
+    @Test fun `pijltjes lopen van groep naar groep`() {
+        // Twee groepen: 0 1 | 2 3 4 5 en daaronder 6
+        val groepen = listOf(2, 5)
+        fun stap(plek: Int, r: Richting, verplaatsen: Boolean = false) = Navigatie.stap(plek, r, 4, groepen, verplaatsen)
+        assertEquals(1, stap(1, Richting.RECHTS))
+        assertEquals(3, stap(1, Richting.NEER))
+        assertEquals(1, stap(5, Richting.OP))
+        assertEquals(6, stap(4, Richting.NEER))
+        assertEquals(2, stap(2, Richting.LINKS))
+        assertEquals(Navigatie.NAAR_BOVEN, stap(1, Richting.OP))
+        // Bij verplaatsen blijft een app in zijn groep.
+        assertEquals(1, stap(1, Richting.RECHTS, true))
+        assertEquals(1, stap(1, Richting.NEER, true))
+        assertEquals(2, stap(2, Richting.LINKS, true))
+        assertEquals(3, stap(3, Richting.OP, true))
+        assertEquals(6, stap(5, Richting.RECHTS, true))
+    }
+
+    @Test fun `groepen staan onder elkaar en schuiven langs elkaar`() {
+        val alles = setOf("a", "b", "c", "d")
+        val i = start.zetIn("c", Groep.MUZIEK).zetIn("b", Groep.FILMS)
+        assertEquals(listOf("b", "c", "a", "d"), i.zichtbaar(alles))
+        val gebruikt = i.blokken(alles).map { it.first }
+        assertEquals(listOf(Groep.FILMS, Groep.MUZIEK, Groep.OVERIG), gebruikt)
+        assertEquals(listOf("c", "b", "a", "d"), i.verschuif(Groep.MUZIEK, -1, gebruikt).zichtbaar(alles))
+        assertEquals(i, i.verschuif(Groep.FILMS, -1, gebruikt))
+        assertEquals(i, i.verschuif(Groep.SPORT, 1, gebruikt))
+        assertEquals(listOf("b", "c", "a", "d"), i.verberg("c").toon("c").zichtbaar(alles))
+        assertEquals(start.volgorde, i.zetIn("b", Groep.OVERIG).zetIn("c", Groep.OVERIG).zichtbaar(alles))
+        assertEquals(i.groepen, Indeling.leesGroepen(i.groepenTekst() + " x=ROZE <b>=FILMS kapot"))
+        assertEquals(Groep.entries.toSet(), Indeling.leesRangorde("MUZIEK ONZIN MUZIEK").toSet())
+        assertEquals(Groep.MUZIEK, Indeling.leesRangorde("MUZIEK ONZIN").first())
     }
 
     @Test fun `alleen een geldig versiebestand telt`() {
@@ -68,7 +102,7 @@ class IndelingTest {
     }
 
     @Test fun `reservekopie heen en terug`() {
-        val kopie = Kopie(Indeling(listOf("a.b", "c.d"), setOf("c.d")), Uiterlijk(Tegels.GROOT, letters = Letters.HEEL_GROOT))
+        val kopie = Kopie(Indeling(listOf("a.b", "c.d"), setOf("c.d"), mapOf("a.b" to Groep.MUZIEK), Groep.entries.reversed()), Uiterlijk(Tegels.GROOT, letters = Letters.HEEL_GROOT))
         assertEquals(kopie, Kopie.uitTekst(kopie.naarTekst()))
         assertEquals(kopie, Kopie.uitTekst(kopie.naarTekst().replace("\n", "\r\n")))
         val leeg = Kopie(Indeling(), Uiterlijk())

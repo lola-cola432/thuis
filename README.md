@@ -8,13 +8,14 @@ Geen reclame, geen account.
 Je opent Thuis als gewone app.
 
 - **OK** opent een app.
-- **OK lang** laat je een app verplaatsen, verbergen, bijwerken of verwijderen.
+- **OK lang** laat je een app verplaatsen, verbergen, bijwerken, in een groep zetten of verwijderen.
   Bijwerken opent de pagina van die app in de Play Store. Komt de app niet uit de Play Store?
   Dan opent de app zelf.
 - **Aanpassen**, en dan Apps, toont al je apps. Ook de verborgen apps.
 - **Instellingen** opent de instellingen van de Chromecast.
 - Aanpassen opent een paneel rechts. Je scherm blijft ernaast staan, dus je ziet elke keuze meteen.
   Je kiest de tegels, de ruimte ertussen, de hoeken, de letters en de achtergrond.
+- **Groepen** zet apps bij elkaar onder een kopje, zoals Muziek. Je kiest zelf welke groep bovenaan staat.
 - **Reservekopie** bewaart je indeling. Je kunt hem ook op je telefoon of computer zetten.
 - **Nieuwe apps**, onder Aanpassen, opent de Play Store of installeert een app die je zelf stuurt.
 - **Bijwerken** haalt de nieuwste versie op.

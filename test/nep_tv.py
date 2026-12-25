@@ -96,6 +96,15 @@ def druk(*knoppen, lang=False):
         time.sleep(.4)
 
 
+def naar(tekst, knop=NEER):
+    """Loopt door een lijst tot deze regel gekozen is."""
+    for _ in range(15):
+        if (gekozen() or "").startswith(tekst):
+            break
+        druk(knop)
+    is_gekozen(tekst)
+
+
 def voorop():
     m = re.search(r"mCurrentFocus=.*? ([\w.]+)/", shell("dumpsys", "window"))
     return m.group(1) if m else ""
@@ -153,8 +162,8 @@ def sturen(proef):
     time.sleep(10)
     shell("am", "force-stop", APP)
     start()
-    druk(OP, OK, NEER, NEER, NEER, NEER)
-    is_gekozen("Nieuwe apps")
+    druk(OP, OK)
+    naar("Nieuwe apps")
     druk(OK)
     is_gekozen("Play Store")
     foto("10-nieuwe-apps")
@@ -176,8 +185,9 @@ def sturen(proef):
     if not any(t == "Proefapp" for t, _, _ in scherm()):
         stop("de nieuwe app staat niet op het scherm")
 
-    druk(OP, OP, OK, *[NEER] * 10)
-    is_gekozen("Kies een eigen foto")
+    naar("Achtergrond", OP)
+    druk(OK)
+    naar("Kies een eigen foto")
     druk(OK)
     is_gekozen("Klaar")
     stuur("foto", "fotos/4-aanpassen.png")
@@ -239,7 +249,8 @@ def bedienen(apk, proef):
     druk(OK)
     is_gekozen("Apps.")
     foto("4-aanpassen")
-    druk(NEER, OK, OK)
+    naar("Tegels")
+    druk(OK, OK)
     is_gekozen("Gewoon, 8")
     druk(NEER, OK)
     time.sleep(1)
@@ -249,13 +260,12 @@ def bedienen(apk, proef):
     druk(TERUG, NEER, OK, NEER, OK)
     is_gekozen("Blauw")
     foto("4-blauw")
-    druk(TERUG, NEER, NEER, NEER)
-    is_gekozen("Bijwerken")
+    druk(TERUG)
+    naar("Bijwerken")
     druk(OK)
     staat_er("Geen verbinding", 90)
     foto("5-geen-internet")
-    druk(NEER, NEER)
-    is_gekozen("Gewoon startscherm")
+    naar("Gewoon startscherm")
     druk(OK)
     wacht(lambda: voorop() not in ("", APP), "het gewone startscherm staat open")
     foto("6-gewoon-startscherm")
@@ -283,8 +293,7 @@ def bedienen(apk, proef):
     foto("8-bijwerken-open")
     start()
     druk(OK, lang=True)
-    druk(NEER, NEER, NEER)
-    is_gekozen("Info en verwijderen")
+    naar("Info en verwijderen")
     druk(OK)
     wacht(lambda: voorop() not in ("", APP), "app-info staat open")
     foto("8-app-info")
@@ -295,6 +304,17 @@ def bedienen(apk, proef):
     foto("9-app-open")
 
     start()
+    app = gekozen()
+    druk(OK, lang=True)
+    naar("Groep kiezen")
+    druk(OK)
+    naar("Muziek", OP)
+    foto("9-groep-kiezen")
+    druk(OK)
+    is_gekozen(app)
+    staat_er("Muziek")
+    staat_er("Andere apps")
+    foto("9-groepen")
     print("geheugen:", geheugen(), "MB")
     sturen(proef)
     if "FATAL EXCEPTION" in shell("logcat", "-d", "AndroidRuntime:E", "*:S"):

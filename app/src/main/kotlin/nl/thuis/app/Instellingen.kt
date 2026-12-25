@@ -25,6 +25,13 @@ interface Bediening {
     /** De apps, op naam: pakket, naam, en of hij op het scherm staat. */
     fun apps(): List<Triple<String, String, Boolean>>
     fun toonOfVerberg(pakket: String)
+    fun groep(pakket: String): Groep
+    /** Alle groepen, en hoeveel apps je er nu in ziet. Eerst die met apps, zoals op het scherm. */
+    fun groepen(): List<Pair<Groep, Int>>
+    fun zetInGroep(pakket: String, groep: Groep)
+    fun verschuifGroep(groep: Groep, stap: Int)
+    /** Eén lijst terug. */
+    fun terug()
     fun erIsEenNieuweVersie(): Boolean
     fun werkBij()
     fun nieuweApps()
@@ -46,6 +53,7 @@ class Instellingen(private val b: Bediening) {
     fun begin() = Lijst(b.tekst(R.string.aanpassen), {
         listOf(
             verder(R.string.apps, b.tekst(R.string.apps_uitleg), ::apps),
+            verder(R.string.groepen, b.tekst(R.string.groepen_uitleg), ::groepen),
             verder(R.string.keuze_tegels, namen(R.array.tegels)[b.uiterlijk.tegels.ordinal], ::tegels),
             verder(R.string.keuze_achtergrond, namen(R.array.achtergronden)[b.uiterlijk.achtergrond.ordinal], ::achtergrond),
             verder(R.string.scherm, b.tekst(R.string.scherm_uitleg), ::scherm),
@@ -61,6 +69,41 @@ class Instellingen(private val b: Bediening) {
             Regel(naam, b.tekst(if (zichtbaar) R.string.op_scherm else R.string.verborgen), aan = zichtbaar) { b.toonOfVerberg(pakket) }
         }
     })
+
+    private fun groepen() = Lijst(b.tekst(R.string.groepen), {
+        b.groepen().map { (groep, aantal) ->
+            Regel(naam(groep), aantalApps(aantal), meer = true) { b.open(groepInhoud(groep)) }
+        }
+    })
+
+    private fun groepInhoud(groep: Groep) = Lijst(naam(groep), {
+        val gebruikt = b.groepen().filter { it.second > 0 }.map { it.first }
+        val plek = gebruikt.indexOf(groep)
+        val staat = if (plek < 0) aantalApps(0) else b.tekst(R.string.groep_plek, plek + 1, gebruikt.size)
+        val apps = if (groep == Groep.OVERIG) emptyList() else b.apps().map { (pakket, naam, _) ->
+            val nu = b.groep(pakket)
+            Regel(naam, naam(nu), aan = nu == groep) { b.zetInGroep(pakket, if (nu == groep) Groep.OVERIG else groep) }
+        }
+        listOf(
+            Regel(b.tekst(R.string.groep_omhoog), staat) { b.verschuifGroep(groep, -1) },
+            Regel(b.tekst(R.string.groep_omlaag), staat) { b.verschuifGroep(groep, 1) },
+        ) + apps
+    })
+
+    /** Eén app in een groep zetten. Na je keuze gaat de lijst meteen dicht. */
+    fun kiesGroep(pakket: String, app: String) = Lijst(b.tekst(R.string.groep_van, app), {
+        Groep.entries.map { groep ->
+            Regel(naam(groep), aan = true.takeIf { b.groep(pakket) == groep }) { b.zetInGroep(pakket, groep); b.terug() }
+        }
+    }, b.groep(pakket).ordinal)
+
+    private fun naam(groep: Groep) = namen(R.array.groepen)[groep.ordinal]
+
+    private fun aantalApps(aantal: Int) = when (aantal) {
+        0 -> b.tekst(R.string.groep_leeg)
+        1 -> b.tekst(R.string.groep_een)
+        else -> b.tekst(R.string.groep_aantal, aantal)
+    }
 
     private fun tegels() = Lijst(b.tekst(R.string.keuze_tegels), {
         val nu = b.uiterlijk

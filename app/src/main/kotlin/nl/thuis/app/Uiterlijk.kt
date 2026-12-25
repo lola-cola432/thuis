@@ -77,18 +77,22 @@ data class Uiterlijk(
 data class Kopie(val indeling: Indeling, val uiterlijk: Uiterlijk) {
     fun naarTekst() = listOf(
         KOP, uiterlijk.naarTekst(), indeling.volgorde.joinToString(" "), indeling.verborgen.joinToString(" "),
+        indeling.groepenTekst(), indeling.rangordeTekst(),
     ).joinToString("\n")
 
     companion object {
         private const val KOP = "Thuis reservekopie 1"
-        private val PAKKET = Regex("[A-Za-z0-9_.]{1,255}")
 
         /** Null als dit geen kopie van Thuis is. */
         fun uitTekst(tekst: String): Kopie? {
             val regels = tekst.replace("\r", "").split("\n")
             if (regels.size < 4 || regels[0] != KOP) return null
-            fun pakketten(regel: String) = regel.split(" ").filter { PAKKET.matches(it) }.distinct()
-            return Kopie(Indeling(pakketten(regels[2]), pakketten(regels[3]).toSet()), Uiterlijk.uitTekst(regels[1]))
+            // In een kopie uit 0.17 staan nog geen groepen.
+            val indeling = Indeling(
+                Indeling.leesPakketten(regels[2]), Indeling.leesPakketten(regels[3]).toSet(),
+                Indeling.leesGroepen(regels.getOrElse(4) { "" }), Indeling.leesRangorde(regels.getOrElse(5) { "" }),
+            )
+            return Kopie(indeling, Uiterlijk.uitTekst(regels[1]))
         }
     }
 }
