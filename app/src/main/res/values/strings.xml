@@ -31,13 +31,14 @@
 
     <string name="verplaatsen">Verplaatsen</string>
     <string name="verbergen">Verbergen</string>
+    <string name="bijwerken_in_app">Bijwerken in de app</string>
     <string name="info">Info en verwijderen</string>
     <string name="annuleren">Annuleren</string>
 
     <string name="op_scherm">Op het scherm</string>
     <string name="verborgen">Verborgen</string>
 
-    <string name="hulp_thuis"><b>OK</b> openen\u2003\u2003<b>OK lang</b> verplaatsen of verbergen</string>
+    <string name="hulp_thuis"><b>OK</b> openen\u2003\u2003<b>OK lang</b> verplaatsen, bijwerken en meer</string>
     <string name="hulp_verplaatsen"><b>Pijltjes</b> verplaatsen\u2003\u2003<b>OK</b> vastzetten\u2003\u2003<b>Terug</b> toch niet</string>
     <string name="hulp_aanpassen"><b>OK</b> tonen of verbergen\u2003\u2003<b>Terug</b> klaar</string>
 

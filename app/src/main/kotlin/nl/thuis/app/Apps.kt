@@ -14,6 +14,8 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.Build
 import java.util.Locale
 
 /** Eén app op de Chromecast. */
@@ -116,6 +118,34 @@ class AppZoeker(private val context: Context) {
         bitmap.prepareToDraw()
         return bitmap
     }
+}
+
+/**
+ * Zoekt de plek waar je een app bijwerkt. Een andere app zelf bijwerken mag Thuis niet van Android.
+ * Voor apps uit de Play Store, en apps die al op de Chromecast stonden, is dat hun pagina in de
+ * Play Store. Null betekent: de app komt ergens anders vandaan, en heeft daar misschien geen pagina.
+ */
+object UpdatePlek {
+    private const val PLAY_STORE = "com.android.vending"
+
+    fun inPlayStore(context: Context, pakket: String): Intent? {
+        if (pakket == PLAY_STORE) return null // De Play Store heeft geen pagina van zichzelf.
+        val pm = context.packageManager
+        val hoortDaar = try {
+            pm.getApplicationInfo(pakket, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0 || bron(pm, pakket) == PLAY_STORE
+        } catch (e: PackageManager.NameNotFoundException) {
+            false // Net verwijderd.
+        }
+        val pagina = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pakket"))
+            .setPackage(PLAY_STORE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return pagina.takeIf { hoortDaar && pm.resolveActivity(it, 0) != null }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun bron(pm: PackageManager, pakket: String): String? =
+        if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(pakket).installingPackageName
+        else pm.getInstallerPackageName(pakket)
 }
 
 /** Een plaatje om op een tegel te zetten. [breed] = het tv-plaatje, dat de hele tegel vult. */

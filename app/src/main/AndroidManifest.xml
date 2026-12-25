@@ -19,6 +19,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Anders vertelt Android niet of een app uit de Play Store komt. -->
+        <package android:name="com.android.vending" />
     </queries>
 
     <application

@@ -64,6 +64,8 @@ class MainActivity : Activity() {
     private var opKnoppen = false
     private var plek = 0
     private var menuVoor: App? = null
+    /** De pagina in de Play Store van de app in het menu. Null: bijwerken gaat in de app zelf. */
+    private var paginaVoorUpdate: Intent? = null
     private var voorVerplaatsen: List<String>? = null
     private var teVerplaatsen: String? = null
     private var herstel: Pair<Indeling, String>? = null
@@ -331,6 +333,8 @@ class MainActivity : Activity() {
         okNogIngedrukt = true
         menuVoor = app
         menuTitel.text = app.naam
+        paginaVoorUpdate = UpdatePlek.inPlayStore(this, pakket)
+        menuKnoppen[2].setText(if (paginaVoorUpdate != null) R.string.bijwerken else R.string.bijwerken_in_app)
         menu.visibility = View.VISIBLE
         menuKnoppen[0].requestFocus()
         return true
@@ -350,7 +354,8 @@ class MainActivity : Activity() {
         when (keuze) {
             0 -> begintVerplaatsen(app)
             1 -> verberg(app)
-            2 -> ga(
+            2 -> paginaVoorUpdate?.let { ga(it, app.naam) } ?: ga(app.openen(), app.naam)
+            3 -> ga(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.pakket, null)),
                 app.naam,
             )
@@ -720,6 +725,7 @@ class MainActivity : Activity() {
         menuKnoppen = listOf(
             R.string.verplaatsen to R.drawable.ic_verplaatsen,
             R.string.verbergen to R.drawable.ic_verbergen,
+            R.string.bijwerken to R.drawable.ic_bijwerken,
             R.string.info to R.drawable.ic_info,
             R.string.annuleren to R.drawable.ic_annuleren,
         ).mapIndexed { i, (naam, plaatje) ->

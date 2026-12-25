@@ -171,10 +171,34 @@ class SchermTest {
         foto("3-menu")
         druk(OP, LINKS)
         assertEquals("Verplaatsen", gekozen())
-        druk(NEER, NEER, NEER, NEER)
+        druk(NEER, NEER, NEER, NEER, NEER)
         assertEquals("Annuleren", gekozen())
         druk(OK)
         assertEquals("Disney+", gekozen())
+    }
+
+    @Test fun `bijwerken gaat naar de Play Store, of anders naar de app zelf`() {
+        val pm = shadowOf(context.packageManager)
+        val winkel = ComponentName("com.android.vending", "Winkel")
+        pm.addActivityIfNotPresent(winkel)
+        pm.addIntentFilterForActivity(winkel, IntentFilter(Intent.ACTION_VIEW).apply {
+            addDataScheme("market"); addCategory(Intent.CATEGORY_DEFAULT)
+        })
+        pm.setInstallSourceInfo(pakket("Disney+"), "com.android.vending", "com.android.vending")
+        open()
+        okLang(); druk(NEER, NEER)
+        assertEquals("Bijwerken", gekozen())
+        foto("3-bijwerken")
+        druk(OK)
+        val pagina = shadowOf(tv).nextStartedActivity
+        assertEquals("market://details?id=" + pakket("Disney+"), pagina.dataString)
+        assertEquals("com.android.vending", pagina.`package`)
+
+        // Netflix komt in deze test niet uit de Play Store.
+        druk(RECHTS); okLang(); druk(NEER, NEER)
+        assertEquals("Bijwerken in de app", gekozen())
+        druk(OK)
+        assertEquals(pakket("Netflix"), shadowOf(tv).nextStartedActivity.component?.packageName)
     }
 
     @Test fun `verplaatsen vastzetten`() {
@@ -252,7 +276,7 @@ class SchermTest {
         open()
         druk(OP, RECHTS, OK)
         assertEquals(Settings.ACTION_SETTINGS, shadowOf(tv).nextStartedActivity.action)
-        druk(NEER); okLang(); druk(NEER, NEER, OK)
+        druk(NEER); okLang(); druk(NEER, NEER, NEER, OK)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(tv).nextStartedActivity.action)
         druk(OP, LINKS, OK, OP, RECHTS, RECHTS)
         assertEquals("Gewoon startscherm", gekozen())
