@@ -121,11 +121,11 @@ def zeg_ja(woorden, klaar, seconden=90):
         for tekst in woorden:
             if voorop() != APP and any(t == tekst for t, _, _ in scherm()):
                 foto("3-vraag-van-android")
-                for _ in range(4):
+                for knop in (LINKS, LINKS, RECHTS, RECHTS, NEER):
                     if gekozen() == tekst:
                         druk(OK)
                         break
-                    druk(RECHTS)
+                    druk(knop)
         time.sleep(1)
 
 
