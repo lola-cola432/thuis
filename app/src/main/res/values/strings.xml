@@ -58,7 +58,7 @@
     <string name="klaar">Klaar</string>
     <string name="installeren">Installeren</string>
     <string name="nieuwe_apps_uitleg">Kies waar je de app vandaan haalt.</string>
-    <string name="stuur_scan">Je telefoon moet op dezelfde wifi zitten als je tv.\nScan de code met de camera van je telefoon.</string>
+    <string name="stuur_scan">Gebruik dezelfde wifi als je tv.\nScan de code met je telefoon.</string>
     <string name="stuur_typ">Of typ dit op je computer:\n%1$s\nCode: %2$s</string>
     <string name="stuur_wacht">Laat dit scherm open.</string>
     <string name="stuur_bezig">Er komt iets binnen… %1$d%%</string>

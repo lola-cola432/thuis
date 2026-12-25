@@ -9,10 +9,12 @@ import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
@@ -77,15 +79,15 @@ class AppZoeker(private val context: Context) {
     }
 
     /**
-     * Haalt het brede tv-plaatje van een app op. Heeft een app dat niet, dan het gewone
-     * plaatje. Precies zo groot als nodig, want dat scheelt geheugen.
+     * Maakt de hele tegel van een app: het brede tv-plaatje. Heeft een app dat niet, dan het
+     * gewone plaatje op een rustige kleur die erbij past. Precies zo groot als nodig.
      */
     fun plaatje(app: App, breed: Int, hoog: Int, ronding: Float): Plaatje? = try {
         val info = pm.getActivityInfo(ComponentName(app.pakket, app.scherm), 0)
         val banner = if (info.bannerResource != 0) info.loadBanner(pm) else null
         when {
-            banner != null -> Plaatje(teken(banner, breed, hoog, ronding), true)
-            info.iconResource != 0 -> (hoog * 6 / 10).let { Plaatje(teken(info.loadIcon(pm), it, it, ronding / 2), false) }
+            banner != null -> teken(banner, breed, hoog, ronding, VLAK_DICHT).let { Plaatje(it, Kleur.van(it)) }
+            info.iconResource != 0 -> metIcoon(info.loadIcon(pm), breed, hoog, ronding)
             else -> null
         }
     } catch (e: PackageManager.NameNotFoundException) {
@@ -94,12 +96,29 @@ class AppZoeker(private val context: Context) {
         null // Een kapot plaatje van een andere app mag Thuis niet laten stoppen.
     }
 
+    private fun metIcoon(icoon: Drawable, breed: Int, hoog: Int, ronding: Float): Plaatje {
+        val maat = hoog * 62 / 100
+        val klein = teken(icoon, maat, maat, maat * .22f, 0)
+        val kleur = Kleur.van(klein)
+        val tegel = Bitmap.createBitmap(breed, hoog, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(tegel)
+        val kwast = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        kwast.shader = LinearGradient(
+            0f, 0f, 0f, hoog.toFloat(), Kleur.meng(kleur, Color.WHITE, .08f), Kleur.meng(kleur, Color.BLACK, .3f), Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(0f, 0f, breed.toFloat(), hoog.toFloat(), ronding, ronding, kwast)
+        kwast.shader = null
+        canvas.drawBitmap(klein, (breed - maat) / 2f, (hoog - maat) / 2f, kwast)
+        tegel.prepareToDraw()
+        return Plaatje(tegel, kleur)
+    }
+
     /**
      * Vult het hele vak. Wat niet past, valt er netjes buiten.
-     * De ronde hoeken maken we hier al, op de achtergrond. Dan hoeft de Chromecast dat
-     * niet bij elk beeld opnieuw te doen, en blijft het schuiven soepel.
+     * De ronde hoeken en de kleur erachter maken we hier al, op de achtergrond. Dan hoeft
+     * de Chromecast dat niet bij elk beeld opnieuw te doen, en blijft het lopen soepel.
      */
-    private fun teken(tekening: Drawable, breed: Int, hoog: Int, ronding: Float): Bitmap {
+    private fun teken(tekening: Drawable, breed: Int, hoog: Int, ronding: Float, achter: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(breed, hoog, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val kwast = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -107,6 +126,7 @@ class AppZoeker(private val context: Context) {
         canvas.drawRoundRect(vak, ronding, ronding, kwast)
         kwast.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
         canvas.saveLayer(vak, kwast)
+        canvas.drawColor(achter)
         val eigenB = tekening.intrinsicWidth.takeIf { it > 0 } ?: breed
         val eigenH = tekening.intrinsicHeight.takeIf { it > 0 } ?: hoog
         val schaal = maxOf(breed / eigenB.toFloat(), hoog / eigenH.toFloat())
@@ -148,8 +168,8 @@ object UpdatePlek {
         else pm.getInstallerPackageName(pakket)
 }
 
-/** Een plaatje om op een tegel te zetten. [breed] = het tv-plaatje, dat de hele tegel vult. */
-class Plaatje(val beeld: Bitmap, val breed: Boolean)
+/** Een kant-en-klare tegel, en de kleur die erbij past. */
+class Plaatje(val beeld: Bitmap, val kleur: Int)
 
 /** Kiest een rustige tegelkleur die bij het plaatje past. Witte letters blijven altijd leesbaar. */
 object Kleur {
@@ -176,14 +196,6 @@ object Kleur {
         val beste = gewicht.indices.maxByOrNull { gewicht[it] } ?: return NEUTRAAL
         if (gewicht[beste] < gekeken * 0.04f || gewicht[beste] == 0f) return NEUTRAAL
         return rustig(tint[beste] / gewicht[beste])
-    }
-
-    /** Dezelfde kleur, maar licht. Voor de rand om de gekozen app. */
-    fun gloed(kleur: Int): Int {
-        val hsv = FloatArray(3)
-        Color.colorToHSV(kleur, hsv)
-        hsv[2] = 1f
-        return Color.HSVToColor(hsv)
     }
 
     fun meng(a: Int, b: Int, deel: Float): Int {

@@ -5,7 +5,7 @@ package nl.thuis.app
  * De volgorde is die van de knop: na GEWOON komt meteen KLEIN.
  */
 enum class Tegels(val opRij: Int, val tekst: Int) {
-    HEEL_GROOT(4, 46), GROOT(6, 36), GEWOON(8, 29), KLEIN(10, 27)
+    HEEL_GROOT(4, 38), GROOT(6, 32), GEWOON(8, 29), KLEIN(10, 27)
 }
 
 /**
@@ -13,9 +13,9 @@ enum class Tegels(val opRij: Int, val tekst: Int) {
  * dan zie je het verloop alleen heel even, tot de foto er is.
  */
 enum class Achtergrond(val onder: Int, val boven: Int, val foto: Int = 0) {
-    PAARS(0xFF1A1217.toInt(), 0xFF50323F.toInt()),
-    BLAUW(0xFF10151C.toInt(), 0xFF294259.toInt()),
-    GROEN(0xFF111713.toInt(), 0xFF2C4A3B.toInt()),
+    PAARS(0xFF141118.toInt(), 0xFF3D2B40.toInt()),
+    BLAUW(0xFF0F141B.toInt(), 0xFF243C53.toInt()),
+    GROEN(0xFF101613.toInt(), 0xFF264334.toInt()),
     ZWART(0xFF000000.toInt(), 0xFF000000.toInt()),
     MEER(0xFF191919.toInt(), 0xFF2B2B2B.toInt(), R.drawable.foto_meer),
     BOS(0xFF141912.toInt(), 0xFF222A1C.toInt(), R.drawable.foto_bos),

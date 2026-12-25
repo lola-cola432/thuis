@@ -21,11 +21,13 @@ class Maat(context: Context) {
     fun f(maat: Int): Float = maat * factor
 }
 
-const val DONKER = 0xFF241A20.toInt()
-const val GRIJS = 0xFFD9CBD1.toInt()
+const val DONKER = 0xFF17141A.toInt()
+const val GRIJS = 0xFFCFC9D2.toInt()
 /** Een beetje doorzichtig. Zo past het bij elke achtergrond. */
-const val VLAK = 0x22FFFFFF
-const val VLAK_DICHT = 0xFF342D31.toInt()
+const val VLAK = 0x1FFFFFFF
+const val VLAK_DICHT = 0xFF2B272E.toInt()
+/** Eén ronding voor alle knoppen en regels. */
+const val RONDING_KNOP = 16
 
 /**
  * Een vak dat zichzelf tekent. Eén laag per tegel is licht voor de Chromecast.
@@ -36,6 +38,13 @@ abstract class Vak(context: Context, protected val maat: Maat) : View(context) {
     protected val letters = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = maat.vet }
     protected val rand = RectF()
 
+    /**
+     * Zoveel ruimte heeft het vak rondom nodig als het gekozen is. Een vak tekent nooit
+     * buiten zijn eigen ruimte. Anders tekent Android bij elke stap het hele scherm opnieuw,
+     * en dat houdt de Chromecast niet bij.
+     */
+    open val uitsteek = 0
+
     init {
         isFocusable = true
         isFocusableInTouchMode = true
@@ -43,13 +52,8 @@ abstract class Vak(context: Context, protected val maat: Maat) : View(context) {
         outlineProvider = null
     }
 
-    protected abstract val groei: Float
-
     override fun onFocusChanged(gekozen: Boolean, richting: Int, vorige: android.graphics.Rect?) {
         super.onFocusChanged(gekozen, richting, vorige)
-        val schaal = if (gekozen) groei else 1f
-        scaleX = schaal
-        scaleY = schaal
         translationZ = if (gekozen) 1f else 0f
         invalidate()
     }
@@ -59,7 +63,7 @@ abstract class Vak(context: Context, protected val maat: Maat) : View(context) {
 
 /** Een app op het hoofdscherm: het tv-plaatje, met de naam eronder. */
 class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
-    override val groei = 1.15f
+    override val uitsteek = maat.px(UITSTEEK)
 
     var app: App? = null
         set(nieuw) {
@@ -78,6 +82,7 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
         set(nieuw) { field = nieuw; invalidate() }
 
     private var naam: CharSequence? = null
+    private var naamGrootte = 0f
     private val pijl = Path()
     private val plaatjeKwast = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 
@@ -87,63 +92,68 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
 
     override fun onDraw(canvas: Canvas) {
         val app = app ?: return
-        val hoog = beeldHoogte(width).toFloat()
-        val beeld = plaatje
+        val breed = (width - 2 * uitsteek).toFloat()
+        val hoog = beeldHoogte(breed.toInt()).toFloat()
+        canvas.translate(uitsteek.toFloat(), uitsteek.toFloat())
 
-        rand.set(0f, 0f, width.toFloat(), hoog)
-        kwast.style = Paint.Style.FILL
-        kwast.color = if (beeld?.breed == true) VLAK_DICHT else app.kleur
-        canvas.drawRoundRect(rand, maat.f(RONDING), maat.f(RONDING), kwast)
+        // Alleen het plaatje groeit. De naam blijft even groot, en dus scherp.
+        val erbij = if (isFocused) (GROEI - 1) / 2 else 0f
+        rand.set(-breed * erbij, -hoog * erbij, breed * (1 + erbij), hoog * (1 + erbij))
+        val beeld = plaatje
         if (beeld != null) {
-            val b = if (beeld.breed) width.toFloat() else hoog * .6f
-            val h = if (beeld.breed) hoog else hoog * .6f
-            rand.set((width - b) / 2, (hoog - h) / 2, (width + b) / 2, (hoog + h) / 2)
             canvas.drawBitmap(beeld.beeld, null, rand, plaatjeKwast)
         } else {
-            // Geen plaatje? Dan de eerste letter. Zo is een tegel nooit leeg.
+            // Nog geen plaatje? Dan de eerste letter. Zo is een tegel nooit leeg.
+            kwast.color = app.kleur
+            canvas.drawRoundRect(rand, maat.f(RONDING), maat.f(RONDING), kwast)
+            letters.typeface = maat.vet
             letters.color = Color.WHITE
             letters.textSize = hoog * .5f
             val letter = app.naam.take(1)
-            canvas.drawText(letter, (width - letters.measureText(letter)) / 2, hoog * .68f, letters)
+            canvas.drawText(letter, (breed - letters.measureText(letter)) / 2, hoog * .68f, letters)
         }
-
-        if (isFocused) {
-            // Een zachte gloed in de kleur van de app, met een witte rand erop.
-            // Drie lijnen zijn veel lichter voor de Chromecast dan een echte vervaging.
-            kwast.style = Paint.Style.STROKE
-            val gloed = Kleur.gloed(app.kleur)
-            for ((dikte, sterkte) in GLOED) tekenRand(canvas, hoog, dikte, gloed and 0xFFFFFF or (sterkte shl 24))
-            tekenRand(canvas, hoog, 5, Color.WHITE)
-            kwast.style = Paint.Style.FILL
-        }
-
-        if (tekst > 0) tekenNaam(canvas, app, hoog)
+        if (isFocused) tekenRand(canvas)
+        if (tekst > 0) tekenNaam(canvas, app, breed, hoog * (1 + erbij))
         if (verplaatst) {
-            tekenPijl(canvas, 0f, hoog / 2, -1)
-            tekenPijl(canvas, width.toFloat(), hoog / 2, 1)
+            tekenPijl(canvas, -breed * erbij, hoog / 2, -1)
+            tekenPijl(canvas, breed * (1 + erbij), hoog / 2, 1)
         }
     }
 
-    private fun tekenNaam(canvas: Canvas, app: App, hoog: Float) {
-        letters.textSize = maat.f(tekst)
-        letters.color = if (isFocused) Color.WHITE else GRIJS
-        // Een lange naam mag een stukje in de ruimte naast de tegel. Zo past hij vaker helemaal.
-        val past = naam ?: TextUtils.ellipsize(app.naam, letters, width + maat.f(NAAM_EXTRA), TextUtils.TruncateAt.END).also { naam = it }
-        val x = (width - letters.measureText(past, 0, past.length)) / 2
-        canvas.drawText(past, 0, past.length, x, hoog + maat.f(tekst + 14), letters)
+    /** Een witte rand met een klein kiertje. Zo zie je hem ook om een wit plaatje. */
+    private fun tekenRand(canvas: Canvas) {
+        val buiten = maat.f(KIER) + maat.f(DIKTE) / 2
+        rand.inset(-buiten, -buiten)
+        val ronding = maat.f(RONDING) * GROEI + buiten
+        kwast.style = Paint.Style.STROKE
+        kwast.strokeWidth = maat.f(DIKTE)
+        kwast.color = Color.WHITE
+        canvas.drawRoundRect(rand, ronding, ronding, kwast)
+        kwast.style = Paint.Style.FILL
     }
 
-    private fun tekenRand(canvas: Canvas, hoog: Float, dikte: Int, kleur: Int) {
-        kwast.strokeWidth = maat.f(dikte)
-        kwast.color = kleur
-        val buiten = maat.f(dikte) / 2
-        rand.set(-buiten, -buiten, width + buiten, hoog + buiten)
-        canvas.drawRoundRect(rand, maat.f(RONDING) + buiten, maat.f(RONDING) + buiten, kwast)
+    private fun tekenNaam(canvas: Canvas, app: App, breed: Float, onder: Float) {
+        // Een lange naam mag een stukje in de ruimte naast de tegel, en wordt iets kleiner.
+        // Past hij dan nog niet, dan pas komen er puntjes.
+        val past = naam ?: run {
+            val ruimte = breed + maat.f(NAAM_EXTRA)
+            letters.typeface = maat.vet
+            letters.textSize = maat.f(tekst)
+            val nodig = letters.measureText(app.naam)
+            naamGrootte = maat.f(tekst) * (ruimte / nodig).coerceIn(NAAM_KLEINST, 1f)
+            letters.textSize = naamGrootte
+            TextUtils.ellipsize(app.naam, letters, ruimte + 1, TextUtils.TruncateAt.END).also { naam = it }
+        }
+        letters.typeface = if (isFocused) maat.vet else maat.gewoon
+        letters.textSize = naamGrootte
+        letters.color = if (isFocused) Color.WHITE else GRIJS
+        val x = (breed - letters.measureText(past, 0, past.length)) / 2
+        canvas.drawText(past, 0, past.length, x, onder + maat.f(tekst + 13), letters)
     }
 
     private fun tekenPijl(canvas: Canvas, x: Float, y: Float, kant: Int) {
         kwast.color = Color.WHITE
-        canvas.drawCircle(x, y, maat.f(25), kwast)
+        canvas.drawCircle(x, y, maat.f(24), kwast)
         val s = maat.f(8)
         pijl.rewind()
         pijl.moveTo(x - s * kant * 0.5f, y - s)
@@ -158,17 +168,21 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
 
     companion object {
         const val RONDING = 14
+        /** Zoveel groter is een gekozen tegel. De plaatjes zijn hierop gemaakt, en dus altijd scherp. */
+        const val GROEI = 1.12f
+        const val UITSTEEK = 52
+        private const val KIER = 5
+        private const val DIKTE = 5
         private const val NAAM_EXTRA = 22
-        private val GLOED = listOf(20 to 40, 15 to 70, 11 to 110)
+        private const val NAAM_KLEINST = .84f
 
         /** Tv-plaatjes zijn altijd 16 breed en 9 hoog, net als de tv zelf. */
         fun beeldHoogte(breedte: Int) = breedte * 9 / 16
     }
 }
 
-/** Een regel op het scherm Aanpassen, met een vinkje als hij aan staat. */
+/** Een regel op het scherm Aanpassen, met rechts een vinkje als hij aan staat. */
 class Rij(context: Context, maat: Maat) : Vak(context, maat) {
-    override val groei = 1.04f
     private val vinkje = Path()
 
     var naam = ""
@@ -183,36 +197,30 @@ class Rij(context: Context, maat: Maat) : Vak(context, maat) {
 
     override fun onDraw(canvas: Canvas) {
         val voor = if (isFocused) DONKER else Color.WHITE
-        val achter = if (isFocused) Color.WHITE else VLAK
         rand.set(0f, 0f, width.toFloat(), height.toFloat())
-        if (aan != false || isFocused) {
-            kwast.style = Paint.Style.FILL
-            kwast.color = achter
-        } else {
-            rand.inset(maat.f(2), maat.f(2))
-            kwast.style = Paint.Style.STROKE
-            kwast.strokeWidth = maat.f(4)
-            kwast.color = 0xFF8D7881.toInt()
-        }
-        canvas.drawRoundRect(rand, maat.f(18), maat.f(18), kwast)
+        kwast.style = Paint.Style.FILL
+        kwast.color = if (isFocused) Color.WHITE else VLAK
+        canvas.drawRoundRect(rand, maat.f(RONDING_KNOP), maat.f(RONDING_KNOP), kwast)
 
-        aan?.let { tekenVinkje(canvas, it, voor, achter) }
-        val links = maat.f(if (aan == null) 28 else 92)
+        aan?.let { tekenVinkje(canvas, it, voor, if (isFocused) Color.WHITE else DONKER) }
+        val links = maat.f(28)
+        val ruimte = width - links - maat.f(if (aan == null) 20 else 84)
         val y = height / 2f
         letters.color = voor
         letters.typeface = maat.vet
-        letters.textSize = maat.f(38)
-        val past = TextUtils.ellipsize(naam, letters, width - links - maat.f(16), TextUtils.TruncateAt.END)
-        canvas.drawText(past, 0, past.length, links, y - maat.f(4), letters)
+        letters.textSize = maat.f(34)
+        val past = TextUtils.ellipsize(naam, letters, ruimte, TextUtils.TruncateAt.END)
+        canvas.drawText(past, 0, past.length, links, y - maat.f(5), letters)
         letters.typeface = maat.gewoon
-        letters.textSize = maat.f(32)
-        canvas.drawText(staat, links, y + maat.f(36), letters)
+        letters.textSize = maat.f(29)
+        letters.color = if (isFocused) DONKER else GRIJS
+        canvas.drawText(staat, links, y + maat.f(33), letters)
     }
 
     private fun tekenVinkje(canvas: Canvas, aan: Boolean, voor: Int, achter: Int) {
-        val x = maat.f(50)
+        val x = width - maat.f(48)
         val y = height / 2f
-        val straal = maat.f(23)
+        val straal = maat.f(20)
         kwast.color = voor
         kwast.strokeWidth = maat.f(4)
         kwast.style = if (aan) Paint.Style.FILL else Paint.Style.STROKE
@@ -224,14 +232,15 @@ class Rij(context: Context, maat: Maat) : Vak(context, maat) {
             vinkje.lineTo(x + straal * .45f, y - straal * .3f)
             kwast.style = Paint.Style.STROKE
             kwast.strokeWidth = maat.f(6)
-            kwast.color = if (isFocused) achter else DONKER
+            kwast.color = achter
             canvas.drawPath(vinkje, kwast)
         }
     }
 }
 
 /**
- * Zet vakken in rijen. Schuift mee, zodat het gekozen vak altijd in beeld is.
+ * Zet vakken in rijen, met rondom de ruimte die een gekozen vak nodig heeft ([Vak.uitsteek]).
+ * Schuift mee, zodat het gekozen vak altijd in beeld is.
  * [vakken] is de volgorde op het scherm.
  */
 class Rooster(context: Context) : ViewGroup(context) {
@@ -247,11 +256,6 @@ class Rooster(context: Context) : ViewGroup(context) {
     var hoogte = 0
     var tussen = 0
     var rijenInBeeld = 2
-
-    init {
-        clipChildren = false
-        clipToPadding = false
-    }
 
     fun vorm(kolommen: Int, hoogte: Int, tussen: Int, rijenInBeeld: Int) {
         this.kolommen = kolommen
@@ -269,23 +273,28 @@ class Rooster(context: Context) : ViewGroup(context) {
         if (meteen) translationY = y else if (translationY != y) animate().translationY(y).setDuration(160).start()
     }
 
-    private fun vakBreedte(breedte: Int) = (breedte - tussen * (kolommen - 1)) / kolommen
+    private fun uitsteek() = vakken.firstOrNull()?.uitsteek ?: 0
+
+    private fun vakBreedte(breedte: Int) = (breedte - 2 * uitsteek() - tussen * (kolommen - 1)) / kolommen
 
     override fun onMeasure(breedteSpec: Int, hoogteSpec: Int) {
         val breedte = MeasureSpec.getSize(breedteSpec)
         val rijen = (vakken.size + kolommen - 1) / kolommen
-        val b = MeasureSpec.makeMeasureSpec(vakBreedte(breedte), MeasureSpec.EXACTLY)
-        val h = MeasureSpec.makeMeasureSpec(hoogte, MeasureSpec.EXACTLY)
+        val extra = 2 * uitsteek()
+        val b = MeasureSpec.makeMeasureSpec(vakBreedte(breedte) + extra, MeasureSpec.EXACTLY)
+        val h = MeasureSpec.makeMeasureSpec(hoogte + extra, MeasureSpec.EXACTLY)
         vakken.forEach { it.measure(b, h) }
-        setMeasuredDimension(breedte, (rijen * (hoogte + tussen) - tussen).coerceAtLeast(0))
+        setMeasuredDimension(breedte, (rijen * (hoogte + tussen) - tussen).coerceAtLeast(0) + extra)
     }
 
     override fun onLayout(veranderd: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val breedte = vakBreedte(r - l)
+        val extra = 2 * uitsteek()
         vakken.forEachIndexed { i, vak ->
-            val x = i % kolommen * (breedte + tussen)
+            // Zo komt de laatste kolom precies tegen de rechterkant uit.
+            val x = i % kolommen * (r - l - extra + tussen) / kolommen
             val y = i / kolommen * (hoogte + tussen)
-            vak.layout(x, y, x + breedte, y + hoogte)
+            vak.layout(x, y, x + breedte + extra, y + hoogte + extra)
         }
     }
 }

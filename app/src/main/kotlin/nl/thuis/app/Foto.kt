@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Shader
 import java.io.File
 import java.io.IOException
 
@@ -20,7 +23,11 @@ class Foto(private val context: Context) {
 
     val heeftEigen get() = eigen.exists()
 
-    fun laad(achtergrond: Achtergrond, breed: Int, hoog: Int): Bitmap? = try {
+    /** De foto of het verloop, klaar om neer te zetten. */
+    fun laad(achtergrond: Achtergrond, breed: Int, hoog: Int): Bitmap =
+        (if (achtergrond.isFoto) lees(achtergrond, breed, hoog) else null) ?: verloop(achtergrond, breed, hoog)
+
+    private fun lees(achtergrond: Achtergrond, breed: Int, hoog: Int): Bitmap? = try {
         val bron = if (achtergrond == Achtergrond.EIGEN) ImageDecoder.createSource(eigen)
         else ImageDecoder.createSource(context.resources, achtergrond.foto)
         ImageDecoder.decodeBitmap(bron) { lezer, _, _ ->
@@ -28,7 +35,28 @@ class Foto(private val context: Context) {
             lezer.allocator = geheugen
         }
     } catch (e: IOException) {
-        null // Weg of kapot. Dan blijft het gewone verloop staan.
+        null // Weg of kapot. Dan nemen we het verloop.
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    /**
+     * Het kleurverloop als plaatje. Een plaatje neerzetten is lichter voor de Chromecast dan
+     * het verloop elke keer uitrekenen. Een kwart van de beeldpunten is genoeg.
+     */
+    private fun verloop(achtergrond: Achtergrond, breed: Int, hoog: Int): Bitmap {
+        val b = breed / 2
+        val h = hoog / 2
+        val beeld = Bitmap.createBitmap(b, h, Bitmap.Config.ARGB_8888)
+        val kwast = Paint(Paint.DITHER_FLAG)
+        val midden = Kleur.meng(achtergrond.onder, achtergrond.boven, .2f)
+        kwast.shader = LinearGradient(
+            0f, h.toFloat(), b.toFloat(), 0f,
+            intArrayOf(achtergrond.onder, midden, achtergrond.boven), null, Shader.TileMode.CLAMP,
+        )
+        Canvas(beeld).drawPaint(kwast)
+        if (geheugen != ImageDecoder.ALLOCATOR_HARDWARE) return beeld
+        return beeld.copy(Bitmap.Config.HARDWARE, false) ?: beeld
     }
 
     /** Maakt van een foto van de telefoon een achtergrond. Geeft false als het geen goede foto is. */
