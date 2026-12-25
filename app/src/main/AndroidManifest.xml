@@ -19,6 +19,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- De startschermen van Google, voor de weg terug. -->
+        <package android:name="com.google.android.apps.tv.launcherx" />
+        <package android:name="com.google.android.tvlauncher" />
         <!-- Anders vertelt Android niet of een app uit de Play Store komt. -->
         <package android:name="com.android.vending" />
     </queries>
@@ -42,6 +45,20 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Voor de Home-knop. Werkt pas als je hem zelf aanzet bij Toegankelijkheid. -->
+        <service
+            android:name=".HomeDienst"
+            android:exported="true"
+            android:label="@string/app_naam"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_dienst" />
+        </service>
 
         <receiver android:name=".InstallatieOntvanger" android:exported="false" />
     </application>

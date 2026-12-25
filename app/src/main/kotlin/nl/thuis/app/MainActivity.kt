@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private val lijsten = ArrayList<Lijst>()
     private lateinit var instellingen: Instellingen
     private var opKnoppen = false
+    private var inBeeld = false
     private var plek = 0
     private var menuOpen = false
     /** Dit gebeurt als het menu dichtgaat, hoe dan ook. */
@@ -136,6 +137,8 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        inBeeld = true
+        HomeDienst.googleMag = false
         val tijd = IntentFilter(Intent.ACTION_TIME_TICK)
         tijd.addAction(Intent.ACTION_TIME_CHANGED)
         tijd.addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -147,6 +150,8 @@ class MainActivity : Activity() {
             if (naam != null) zoekApps()
         }
         zoekApps()
+        tekenPaneel()
+        kijkNaarHomeKnop()
         val verder = naToestemming
         if (verder != null) {
             naToestemming = null
@@ -155,6 +160,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        inBeeld = false
         unregisterReceiver(tijdOntvanger)
         // Ga je weg, dan gaat ook de pagina voor je telefoon dicht.
         if (ontvanger != null) sluitMenu()
@@ -334,6 +340,8 @@ class MainActivity : Activity() {
                 kies(zichtbaar().indexOf(terug.second).coerceAtLeast(0))
                 meld(getString(R.string.staat_weer, naam(terug.second)))
             }
+            // Ben je al op je startscherm, dan is er niets om naar terug te gaan.
+            homeWerkt() -> kies(0)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
     }
@@ -480,17 +488,53 @@ class MainActivity : Activity() {
         }
     }
 
-    /**
-     * De weg terug: het startscherm van Google. We noemen het bij naam, want een ander
-     * startscherm kan de Home-knop hebben overgenomen. Lukt dat niet, dan doen we
-     * hetzelfde als de Home-knop.
-     */
     private fun naarGewoonStartscherm() {
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        for (pakket in STARTSCHERMEN) {
-            if (runCatching { startActivity(Intent(home).setPackage(pakket)) }.isSuccess) return
+        if (!Google.open(this)) meld(getString(R.string.opent_niet, getString(R.string.gewoon_startscherm)))
+    }
+
+    // ---------------------------------------------------------------- De Home-knop
+
+    /** De Home-knop, terwijl Thuis al open is of net weer in beeld komt. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action != HomeDienst.HOME) return
+        val stondVoor = inBeeld
+        if (menuOpen) sluitMenu()
+        if (voorVerplaatsen != null) stopVerplaatsen(bewaren = false)
+        while (lijsten.isNotEmpty()) sluitLijst()
+        // Was je al in Thuis, dan ga je naar het begin. Kom je uit een app, dan blijf je bij die app.
+        if (stondVoor) kies(0)
+    }
+
+    private fun homeWerkt() = opslag.homeAan && HomeDienst.magWerken(this)
+
+    /** Android kan de dienst uitzetten, bijvoorbeeld na een update. Dan vertellen we dat rustig. */
+    private fun kijkNaarHomeKnop() {
+        if (opslag.homeAan && opslag.homeGebruikt && !HomeDienst.magWerken(this) && !menuOpen) meld(getString(R.string.home_gestopt))
+    }
+
+    private fun kiesHomeKnop() {
+        verbergMelding()
+        if (HomeDienst.magWerken(this)) {
+            opslag.homeAan = !opslag.homeAan
+            HomeDienst.keuzeVeranderd()
+            tekenPaneel()
+            return meld(getString(if (opslag.homeAan) R.string.home_nu_thuis else R.string.home_nu_google))
         }
-        ga(home, getString(R.string.gewoon_startscherm))
+        openMenu(
+            getString(R.string.home_vraag),
+            listOf(
+                Optie(R.string.home_open, R.drawable.ic_instellingen) {
+                    opslag.homeAan = true
+                    val gelukt = listOf(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)
+                        .any { runCatching { startActivity(Intent(it)) }.isSuccess }
+                    if (!gelukt) meld(getString(R.string.opent_niet, getString(R.string.instellingen)))
+                },
+                Optie(R.string.annuleren, R.drawable.ic_annuleren) {},
+            ),
+            uitlegVak(getString(R.string.home_uitleg)),
+            breed = 960,
+        )
     }
 
     // ---------------------------------------------------------------- Aanpassen
@@ -582,6 +626,8 @@ class MainActivity : Activity() {
         override fun nieuweApps() = toonNieuweApps()
         override fun eigenFoto() = toonSturen()
         override fun gewoonStartscherm() = naarGewoonStartscherm()
+        override fun homeKnop() = if (HomeDienst.magWerken(this@MainActivity)) opslag.homeAan else null
+        override fun kiesHomeKnop() = this@MainActivity.kiesHomeKnop()
         override fun kopieVan() = opslag.kopieTijd.takeIf { it > 0 }?.let {
             getString(R.string.kopie_van, SimpleDateFormat("d MMMM, HH:mm", NL).format(Date(it)))
         }
@@ -1104,12 +1150,10 @@ class MainActivity : Activity() {
     private companion object {
         val NL: Locale = Locale.forLanguageTag("nl-NL")
         val OK_KNOPPEN = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
-        /** Google TV en het oudere Android TV. */
-        val STARTSCHERMEN = listOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
         /** Hoe breed het paneel met instellingen is. */
         const val PANEEL = 640
-        const val REGEL = 90
-        const val REGEL_TUSSEN = 12
+        const val REGEL = 82
+        const val REGEL_TUSSEN = 9
         /** Zo groot zijn de letters van een kopje boven een groep. */
         const val KOP = 34
         /** Links en rechts blijft altijd evenveel vrij. */

@@ -99,6 +99,19 @@
     <string name="bijwerken">Bijwerken</string>
     <string name="nieuwe_versie">Nieuwe versie</string>
     <string name="gewoon_startscherm">Gewoon startscherm</string>
+    <string name="gewoon_startscherm_kort">Open het scherm van Google</string>
+    <string name="home">Home-knop</string>
+    <string name="home_thuis">Opent Thuis, ook bij opstarten</string>
+    <string name="home_google">Opent Google</string>
+    <string name="home_uit">Nog niet aangezet</string>
+    <string name="home_nu_thuis">De Home-knop opent nu Thuis.\nHoud je Home lang ingedrukt, dan opent Google.</string>
+    <string name="home_nu_google">De Home-knop opent nu weer Google.</string>
+    <string name="home_gestopt">De Home-knop opent Thuis niet meer.\nKies Aanpassen en dan Home-knop.</string>
+    <string name="home_vraag">Thuis openen met de Home-knop?</string>
+    <string name="home_uitleg">Dan start Thuis ook vanzelf als je Chromecast opstart.\n\n1. Kies hieronder Toegankelijkheid.\n2. Zoek Thuis in de lijst en zet het aan.\n3. Druk op Terug tot je weer hier bent.\n\nThuis let alleen op de Home-knop en op het startscherm van Google. Het leest niets op je scherm.</string>
+    <string name="home_open">Toegankelijkheid</string>
+    <string name="home_dienst_kort">Home-knop en opstarten</string>
+    <string name="home_dienst_uitleg">Hiermee opent de Home-knop Thuis. Thuis start dan ook vanzelf als je Chromecast opstart.\n\nThuis let alleen op de Home-knop en op het startscherm van Google. Het leest niet wat er op je scherm staat. Er wordt niets bewaard of verstuurd.\n\nHoud Home lang ingedrukt om het startscherm van Google te openen.</string>
 
     <string name="verplaatsen">Verplaatsen</string>
     <string name="verbergen">Verbergen</string>

@@ -211,15 +211,15 @@ class Rij(context: Context, maat: Maat) : Vak(context, maat) {
         val alleen = regel.staat.isEmpty()
         letters.color = voor
         letters.typeface = maat.vet
-        letters.textSize = maat.f(34)
+        letters.textSize = maat.f(33)
         val naam = TextUtils.ellipsize(regel.naam, letters, ruimte, TextUtils.TruncateAt.END)
-        canvas.drawText(naam, 0, naam.length, links, if (alleen) y + maat.f(12) else y - maat.f(6), letters)
+        canvas.drawText(naam, 0, naam.length, links, if (alleen) y + maat.f(12) else y - maat.f(5), letters)
         if (alleen) return
         letters.typeface = maat.gewoon
-        letters.textSize = maat.f(29)
+        letters.textSize = maat.f(27)
         letters.color = if (isFocused) DONKER else GRIJS
         val staat = TextUtils.ellipsize(regel.staat, letters, ruimte, TextUtils.TruncateAt.END)
-        canvas.drawText(staat, 0, staat.length, links, y + maat.f(29), letters)
+        canvas.drawText(staat, 0, staat.length, links, y + maat.f(27), letters)
     }
 
     private fun tekenPijltje(canvas: Canvas, voor: Int) {

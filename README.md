@@ -19,7 +19,9 @@ Je opent Thuis als gewone app.
 - **Reservekopie** bewaart je indeling. Je kunt hem ook op je telefoon of computer zetten.
 - **Nieuwe apps**, onder Aanpassen, opent de Play Store of installeert een app die je zelf stuurt.
 - **Bijwerken** haalt de nieuwste versie op.
-- **Gewoon startscherm** is je weg terug.
+- **Home-knop**, onder Aanpassen, laat de Home-knop Thuis openen. Thuis start dan ook vanzelf als je Chromecast opstart.
+  Je zet dat zelf aan bij Toegankelijkheid. Thuis leest niets op je scherm. Het let alleen op de Home-knop en op het startscherm van Google.
+- **Gewoon startscherm** is je weg terug. Home lang ingedrukt houden doet hetzelfde.
 
 De Home-knop gaat nog naar het gewone startscherm.
 

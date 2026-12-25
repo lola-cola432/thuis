@@ -37,6 +37,9 @@ interface Bediening {
     fun nieuweApps()
     fun eigenFoto()
     fun gewoonStartscherm()
+    /** Opent de Home-knop Thuis? Null: Android staat het nog niet toe. */
+    fun homeKnop(): Boolean?
+    fun kiesHomeKnop()
     /** Wanneer de laatste kopie is gemaakt, of null. */
     fun kopieVan(): String?
     fun maakKopie()
@@ -60,7 +63,12 @@ class Instellingen(private val b: Bediening) {
             Regel(b.tekst(R.string.nieuwe_apps), b.tekst(R.string.nieuwe_apps_kort)) { b.nieuweApps() },
             Regel(b.tekst(if (b.erIsEenNieuweVersie()) R.string.nieuwe_versie else R.string.bijwerken), b.tekst(R.string.bijwerken_kort)) { b.werkBij() },
             verder(R.string.kopie, b.kopieVan() ?: b.tekst(R.string.kopie_geen), ::kopie),
-            Regel(b.tekst(R.string.gewoon_startscherm)) { b.gewoonStartscherm() },
+            Regel(b.tekst(R.string.home), b.tekst(when (b.homeKnop()) {
+                true -> R.string.home_thuis
+                false -> R.string.home_google
+                null -> R.string.home_uit
+            }), aan = b.homeKnop() == true) { b.kiesHomeKnop() },
+            Regel(b.tekst(R.string.gewoon_startscherm), b.tekst(R.string.gewoon_startscherm_kort)) { b.gewoonStartscherm() },
         )
     })
 

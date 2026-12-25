@@ -37,6 +37,16 @@ class Opslag(context: Context) {
         get() = la.getLong("nieuwste", 0)
         set(nieuw) = la.edit().putLong("nieuwste", nieuw).apply()
 
+    /** Mag de Home-knop Thuis openen? */
+    var homeAan: Boolean
+        get() = la.getBoolean("home", true)
+        set(nieuw) = la.edit().putBoolean("home", nieuw).apply()
+
+    /** Heeft de Home-knop ooit gewerkt? Alleen dan melden we dat hij uit staat. */
+    var homeGebruikt: Boolean
+        get() = la.getBoolean("home_gebruikt", false)
+        set(nieuw) = la.edit().putBoolean("home_gebruikt", nieuw).apply()
+
     /** De laatste reservekopie, en wanneer die gemaakt is. */
     var kopie: Kopie?
         get() = Kopie.uitTekst(la.getString("kopie", null).orEmpty())

@@ -59,7 +59,7 @@ class SchermTest {
         namen.forEachIndexed { i, naam -> zetApp(naam, Color.HSVToColor(floatArrayOf(i * 36f, .9f, .9f))) }
     }
 
-    @After fun eind() { besturing.pause().stop().destroy() }
+    @After fun eind() { if (::besturing.isInitialized) besturing.pause().stop().destroy() }
 
     private fun pakket(naam: String) = "nl.test." + naam.filter { it.isLetter() }.lowercase()
 
@@ -477,12 +477,107 @@ class SchermTest {
         assertEquals(Settings.ACTION_SETTINGS, shadowOf(tv).nextStartedActivity.action)
         druk(NEER); okLang(); druk(NEER, NEER, NEER, NEER, OK)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(tv).nextStartedActivity.action)
-        druk(OP, LINKS, OK, *IntArray(9) { NEER })
-        assertEquals("Gewoon startscherm", gekozen())
+        druk(OP, LINKS, OK, *IntArray(12) { NEER })
+        assertEquals("Gewoon startscherm. Open het scherm van Google", gekozen())
         druk(OK)
         val terug = shadowOf(tv).nextStartedActivity
         assertTrue(terug.categories.contains(Intent.CATEGORY_HOME))
         assertEquals("com.google.android.apps.tv.launcherx", terug.`package`)
+    }
+
+    private fun zetDienst(aan: Boolean) = Settings.Secure.putString(
+        context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        if (aan) "com.ander/.Dienst:nl.thuis.app/nl.thuis.app.HomeDienst" else "com.ander/.Dienst",
+    )
+
+    @Test fun `Home-knop aanzetten, uitzetten, en melden als Android hem uitzet`() {
+        open()
+        druk(OP, OK, *IntArray(8) { NEER })
+        assertEquals("Home-knop. Nog niet aangezet", gekozen())
+        foto("11-aanpassen")
+        druk(OK)
+        foto("11-home-vraag")
+        assertEquals("Toegankelijkheid", gekozen())
+        druk(OK)
+        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(tv).nextStartedActivity.action)
+        besturing.pause().stop()
+        zetDienst(true)
+        Opslag(context).homeGebruikt = true
+        besturing.start().resume(); wacht()
+        assertEquals("Home-knop. Opent Thuis, ook bij opstarten", gekozen())
+        assertFalse(staatEr("opent Thuis niet meer"))
+        druk(OK)
+        assertEquals("Home-knop. Opent Google", gekozen())
+        assertFalse(Opslag(context).homeAan)
+        druk(OK)
+        assertTrue(staatEr("De Home-knop opent nu Thuis"))
+        foto("11-home-aan")
+
+        // Home sluit alles en gaat naar het begin. Terug gaat nergens meer heen.
+        besturing.newIntent(Intent(HomeDienst.HOME)); wacht()
+        assertEquals("Disney+", gekozen())
+        druk(RECHTS, TERUG)
+        assertEquals("Disney+", gekozen())
+        assertFalse(tv.isFinishing)
+
+        besturing.pause().stop()
+        zetDienst(false)
+        besturing.start().resume(); wacht()
+        assertTrue(staatEr("De Home-knop opent Thuis niet meer"))
+    }
+
+    @Test fun `de dienst doet alleen iets met de Home-knop en het startscherm van Google`() {
+        val google = "com.google.android.apps.tv.launcherx"
+        val pm = shadowOf(context.packageManager)
+        val scherm = ComponentName(google, "$google.HomeActivity")
+        pm.addActivityIfNotPresent(scherm)
+        pm.addIntentFilterForActivity(scherm, IntentFilter(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT)
+        })
+        HomeDienst.googleMag = false
+        // Al lang geleden opgestart.
+        android.os.SystemClock.setCurrentTimeMillis(60 * 60 * 1000)
+        val dienst = Robolectric.buildService(HomeDienst::class.java).create().get()
+        HomeDienst::class.java.getDeclaredMethod("onServiceConnected").apply { isAccessible = true }.invoke(dienst)
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        fun geopend() = app.nextStartedActivity?.let { it.action.takeIf { a -> a == HomeDienst.HOME } ?: it.`package` }
+        fun toets(actie: Int, knop: Int = KeyEvent.KEYCODE_HOME) = dienst.onKeyEvent(KeyEvent(actie, knop))
+        fun wachtEven(ms: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        fun venster(naam: String) = dienst.onAccessibilityEvent(
+            android.view.accessibility.AccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+                .apply { packageName = google; className = naam },
+        )
+        assertNull(geopend())
+        assertFalse(toets(KeyEvent.ACTION_DOWN, OK))
+        assertTrue(toets(KeyEvent.ACTION_DOWN))
+        assertNull(geopend())
+        assertTrue(toets(KeyEvent.ACTION_UP))
+        assertEquals(HomeDienst.HOME, geopend())
+
+        // Google komt vanzelf vooraan: Thuis neemt het over. Zoeken met je stem niet.
+        venster("$google.HomeActivity")
+        assertEquals(HomeDienst.HOME, geopend())
+        venster("$google.ZoekActivity")
+        assertNull(geopend())
+
+        // Lang Home: Google, en dan blijft Google ook staan.
+        toets(KeyEvent.ACTION_DOWN); wachtEven(800)
+        assertEquals(google, geopend())
+        toets(KeyEvent.ACTION_UP)
+        venster("$google.HomeActivity")
+        assertNull(geopend())
+        toets(KeyEvent.ACTION_DOWN); toets(KeyEvent.ACTION_UP)
+        assertEquals(HomeDienst.HOME, geopend())
+
+        // Heen en weer springen stopt vanzelf.
+        repeat(8) { venster("$google.HomeActivity") }
+        assertEquals(3, generateSequence { geopend() }.count())
+
+        Opslag(context).homeAan = false
+        assertFalse(toets(KeyEvent.ACTION_DOWN))
+        HomeDienst.googleMag = false
+        venster("$google.HomeActivity")
+        assertNull(geopend())
     }
 
     @Test fun `verwijderde en nieuwe app worden gezien als je terugkomt`() {

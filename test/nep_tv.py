@@ -317,8 +317,81 @@ def bedienen(apk, proef):
     foto("9-groepen")
     print("geheugen:", geheugen(), "MB")
     sturen(proef)
+    home_knop(apk)
     if "FATAL EXCEPTION" in shell("logcat", "-d", "AndroidRuntime:E", "*:S"):
         stop("er is iets gecrasht")
+
+
+HOME_DIENST = f"{APP}/{APP}.HomeDienst"
+
+
+def echte_home(seconden=.1):
+    """Drukt op een knop van de nep-tv zelf. 'input keyevent' gaat langs de dienst heen."""
+    # adb emu stuurt naar het toetsenbord van de emulator, net als een echte afstandsbediening.
+    for stand in (1, 0):
+        adb("emu", "event", "send", f"EV_KEY:KEY_HOMEPAGE:{stand}")
+        if stand:
+            time.sleep(seconden)
+
+
+def thuis_blijft(wat):
+    wacht(lambda: voorop() == APP, wat, 60)
+    time.sleep(4)
+    if voorop() != APP:
+        stop(f"{wat}, maar daarna staat {voorop()} er")
+
+
+def home_knop(apk):
+    """De Home-knop en het opstarten. Hier geen scherm() gebruiken: die zet de dienst even uit."""
+    shell("settings", "put", "secure", "enabled_accessibility_services", HOME_DIENST)
+    shell("settings", "put", "secure", "accessibility_enabled", "1")
+    time.sleep(3)
+    shell("am", "start", "-a", "android.settings.SETTINGS")
+    wacht(lambda: voorop() not in ("", APP), "er staat een andere app open")
+    echte_home()
+    thuis_blijft("de Home-knop opent Thuis")
+    # Zonder de dienst is dit de Home-knop van Android. Zo komt Google vanzelf vooraan.
+    shell("am", "start", "-a", "android.settings.SETTINGS")
+    time.sleep(2)
+    shell("input", "keyevent", "HOME")
+    time.sleep(1)
+    thuis_blijft("Google komt vooraan en Thuis neemt het over")
+    echte_home(1.2)
+    wacht(lambda: voorop() not in ("", APP), "Home lang opent Google")
+    time.sleep(4)
+    print("Home lang:", voorop())
+    if voorop() == APP:
+        stop("Google mag blijven staan als je er zelf voor kiest")
+    foto("12-home-lang")
+    echte_home()
+    thuis_blijft("Home opent daarna weer Thuis")
+    shell("input", "keyevent", "SLEEP")
+    time.sleep(3)
+    shell("input", "keyevent", "WAKEUP")
+    thuis_blijft("na de slaapstand staat Thuis er")
+
+    print("opnieuw opstarten")
+    begin = time.time()
+    adb("reboot")
+    subprocess.run(["adb", "wait-for-device"], timeout=180)
+    einde = time.time() + 180
+    while shell("getprop", "sys.boot_completed").strip() != "1" and time.time() < einde:
+        time.sleep(1)
+    klaar = time.time()
+    thuis_blijft("na het opstarten staat Thuis er vanzelf")
+    print(f"opstarten: {klaar - begin:.0f} s, Thuis in beeld en 4 s gebleven na nog {time.time() - klaar:.0f} s")
+    foto("12-na-opstarten")
+    shell("am", "start", "-a", "android.settings.SETTINGS")
+    time.sleep(3)
+    echte_home()
+    thuis_blijft("de Home-knop werkt ook na het opstarten")
+    # Een update installeert Thuis over zichzelf heen.
+    adb("install", "-r", apk)
+    time.sleep(3)
+    shell("am", "start", "-a", "android.settings.SETTINGS")
+    time.sleep(3)
+    echte_home()
+    thuis_blijft("de Home-knop werkt ook na een update")
 
 
 def bijwerken(apk, nieuw):
