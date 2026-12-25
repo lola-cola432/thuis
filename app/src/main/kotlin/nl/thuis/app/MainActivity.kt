@@ -112,6 +112,12 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) = toonTijd()
     }
     private val meldingWeg = Runnable { verbergMelding() }
+    private var inRust = false
+    private val gaRusten = Runnable { rust() }
+    private val startApp = Runnable { startNuDeApp() }
+    private var appStartZo = false
+    /** Deze toets maakte het scherm wakker. Hij doet verder niets, tot je hem loslaat. */
+    private var wekToets = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,11 +139,13 @@ class MainActivity : Activity() {
         window.setBackgroundDrawable(null)
         tekenAlles()
         kies(0, meteen = true)
+        if (savedInstanceState == null) bijOpstarten(intent)
     }
 
     override fun onStart() {
         super.onStart()
         inBeeld = true
+        wekUitRust()
         HomeDienst.googleMag = false
         val tijd = IntentFilter(Intent.ACTION_TIME_TICK)
         tijd.addAction(Intent.ACTION_TIME_CHANGED)
@@ -161,6 +169,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         inBeeld = false
+        scherm.removeCallbacks(gaRusten)
         unregisterReceiver(tijdOntvanger)
         // Ga je weg, dan gaat ook de pagina voor je telefoon dicht.
         if (ontvanger != null) sluitMenu()
@@ -305,6 +314,14 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- Knoppen van de afstandsbediening
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val gewekt = inRust || appStartZo
+        if (gewekt && event.action == KeyEvent.ACTION_DOWN) wekToets = event.keyCode
+        wekUitRust()
+        stopStartApp()
+        if (event.keyCode == wekToets) {
+            if (event.action == KeyEvent.ACTION_UP) wekToets = 0
+            return true
+        }
         val richting = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> Richting.LINKS
             KeyEvent.KEYCODE_DPAD_RIGHT -> Richting.RECHTS
@@ -344,6 +361,58 @@ class MainActivity : Activity() {
             homeWerkt() -> kies(0)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
+    }
+
+    // ---------------------------------------------------------------- Rustscherm
+
+    private fun drukBezig() = menuOpen || lijsten.isNotEmpty() || voorVerplaatsen != null || bezigMetBijwerken || appStartZo
+
+    /** Na een tijdje niets doen zie je alleen nog de achtergrond en de klok. */
+    private fun rust() {
+        if (drukBezig()) return wekUitRust()
+        inRust = true
+        verbergMelding()
+        // Doorzichtig, niet weg. Zo blijft de keuze staan waar hij stond.
+        rustVakken().forEach { it.animate().alpha(0f).setDuration(1200).start() }
+    }
+
+    /** Alles weer in beeld, en opnieuw beginnen met tellen. */
+    private fun wekUitRust() {
+        scherm.removeCallbacks(gaRusten)
+        val minuten = uiterlijk.rust.minuten
+        if (minuten > 0 && inBeeld) scherm.postDelayed(gaRusten, minuten * 60_000L)
+        if (!inRust) return
+        inRust = false
+        rustVakken().forEach { it.animate().alpha(1f).setDuration(200).start() }
+    }
+
+    private fun rustVakken() = thuisKnoppen + thuisVenster + hulp
+
+    // ---------------------------------------------------------------- Een app die vanzelf start
+
+    /** Je ziet eerst even wat er gaat gebeuren. Met elke toets hou je het tegen. */
+    private fun bijOpstarten(intent: Intent) {
+        if (!intent.getBooleanExtra(HomeDienst.OPGESTART, false)) return
+        intent.removeExtra(HomeDienst.OPGESTART)
+        val app = apps[opslag.startApp] ?: return
+        appStartZo = true
+        meld(getString(R.string.start_zo, app.naam), blijf = true)
+        scherm.postDelayed(startApp, 7000)
+    }
+
+    private fun startNuDeApp() {
+        if (!appStartZo) return
+        stopStartApp()
+        val app = apps[opslag.startApp] ?: return
+        // Ben je intussen ergens anders, dan laten we je met rust.
+        if (inBeeld) ga(app.openen(), app.naam)
+    }
+
+    private fun stopStartApp() {
+        if (!appStartZo) return
+        appStartZo = false
+        scherm.removeCallbacks(startApp)
+        verbergMelding()
     }
 
     // ---------------------------------------------------------------- Wat je met een app kunt doen
@@ -498,12 +567,14 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action != HomeDienst.HOME) return
+        wekUitRust()
         val stondVoor = inBeeld
         if (menuOpen) sluitMenu()
         if (voorVerplaatsen != null) stopVerplaatsen(bewaren = false)
         while (lijsten.isNotEmpty()) sluitLijst()
         // Was je al in Thuis, dan ga je naar het begin. Kom je uit een app, dan blijf je bij die app.
         if (stondVoor) kies(0)
+        bijOpstarten(intent)
     }
 
     private fun homeWerkt() = opslag.homeAan && HomeDienst.magWerken(this)
@@ -627,6 +698,12 @@ class MainActivity : Activity() {
         override fun eigenFoto() = toonSturen()
         override fun gewoonStartscherm() = naarGewoonStartscherm()
         override fun homeKnop() = if (HomeDienst.magWerken(this@MainActivity)) opslag.homeAan else null
+        override fun startApp() = opslag.startApp.ifEmpty { null }
+        override fun kiesStartApp(pakket: String?) {
+            verbergMelding()
+            opslag.startApp = pakket.orEmpty()
+            tekenPaneel()
+        }
         override fun kiesHomeKnop() = this@MainActivity.kiesHomeKnop()
         override fun kopieVan() = opslag.kopieTijd.takeIf { it > 0 }?.let {
             getString(R.string.kopie_van, SimpleDateFormat("d MMMM, HH:mm", NL).format(Date(it)))
@@ -854,7 +931,7 @@ class MainActivity : Activity() {
             opslag.nieuwsteVersie = uitgave.nummer
             opScherm {
                 tekenAlles()
-                val rustig = !menuOpen && voorVerplaatsen == null && herstel == null && !bezigMetBijwerken
+                val rustig = !menuOpen && voorVerplaatsen == null && herstel == null && !bezigMetBijwerken && !appStartZo
                 if (erIsEenNieuwe() && rustig) meld(getString(R.string.versie_er_is))
             }
         }

@@ -493,9 +493,9 @@ class SchermTest {
     @Test fun `Home-knop aanzetten, uitzetten, en melden als Android hem uitzet`() {
         open()
         druk(OP, OK, *IntArray(8) { NEER })
-        assertEquals("Home-knop. Nog niet aangezet", gekozen())
+        assertEquals("Home en opstarten. Nog niet aangezet", gekozen())
         foto("11-aanpassen")
-        druk(OK)
+        druk(OK, OK)
         foto("11-home-vraag")
         assertEquals("Toegankelijkheid", gekozen())
         druk(OK)
@@ -504,10 +504,10 @@ class SchermTest {
         zetDienst(true)
         Opslag(context).homeGebruikt = true
         besturing.start().resume(); wacht()
-        assertEquals("Home-knop. Opent Thuis, ook bij opstarten", gekozen())
+        assertEquals("Thuis met de Home-knop. Opent Thuis, ook bij opstarten", gekozen())
         assertFalse(staatEr("opent Thuis niet meer"))
         druk(OK)
-        assertEquals("Home-knop. Opent Google", gekozen())
+        assertEquals("Thuis met de Home-knop. Opent Google", gekozen())
         assertFalse(Opslag(context).homeAan)
         druk(OK)
         assertTrue(staatEr("De Home-knop opent nu Thuis"))
@@ -560,6 +560,10 @@ class SchermTest {
         venster("$google.ZoekActivity")
         assertNull(geopend())
 
+        // De vraag wie er kijkt hoort bij het startscherm.
+        venster("$google.profile.ProfileChooserActivity")
+        assertEquals(HomeDienst.HOME, geopend())
+
         // Lang Home: Google, en dan blijft Google ook staan.
         toets(KeyEvent.ACTION_DOWN); wachtEven(800)
         assertEquals(google, geopend())
@@ -571,13 +575,75 @@ class SchermTest {
 
         // Heen en weer springen stopt vanzelf.
         repeat(8) { venster("$google.HomeActivity") }
-        assertEquals(3, generateSequence { geopend() }.count())
+        assertEquals(2, generateSequence { geopend() }.count())
 
         Opslag(context).homeAan = false
         assertFalse(toets(KeyEvent.ACTION_DOWN))
         HomeDienst.googleMag = false
         venster("$google.HomeActivity")
         assertNull(geopend())
+    }
+
+    private fun wachtMinuten(n: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMinutes(n))
+    private fun tegelsZichtbaar() = (tv.window.decorView.findFocus().parent.parent as View).alpha
+
+    @Test fun `na vijf minuten rust, en elke toets maakt alleen wakker`() {
+        open()
+        druk(RECHTS)
+        wachtMinuten(4)
+        assertEquals(1f, tegelsZichtbaar())
+        wachtMinuten(2)
+        assertEquals(0f, tegelsZichtbaar())
+        foto("13-rust")
+        druk(OK)
+        assertEquals(1f, tegelsZichtbaar())
+        assertNull(shadowOf(tv).nextStartedActivity)
+        assertEquals("Netflix", gekozen())
+        druk(RECHTS)
+        assertEquals("NPO Start", gekozen())
+        // Met de instellingen open komt er geen rust.
+        druk(OP, OK); wachtMinuten(30)
+        assertEquals("Apps. Kies wat je ziet", gekozen())
+        druk(TERUG)
+        assertEquals(1f, tegelsZichtbaar())
+        Opslag(context).uiterlijk = Uiterlijk(rust = Rust.UIT)
+        besturing.pause().stop().destroy()
+        open(); wachtMinuten(60)
+        assertEquals(1f, tegelsZichtbaar())
+    }
+
+    @Test fun `een app die vanzelf start, en tegenhouden met een toets`() {
+        zetDienst(true)
+        open()
+        druk(OP, OK, *IntArray(8) { NEER }, OK, NEER)
+        assertEquals("App die vanzelf start. Geen app", gekozen())
+        druk(OK)
+        assertEquals("Geen app", gekozen())
+        druk(NEER, NEER, OK)
+        assertEquals(pakket("Netflix"), Opslag(context).startApp)
+        foto("13-start-app")
+        druk(TERUG)
+        assertEquals("App die vanzelf start. Netflix", gekozen())
+        val opgestart = Intent(HomeDienst.HOME).putExtra(HomeDienst.OPGESTART, true)
+
+        besturing.newIntent(Intent(opgestart))
+        assertTrue(staatEr("Netflix start zo vanzelf"))
+        ShadowLooper.idleMainLooper()
+        foto("13-start-zo")
+        druk(OK)
+        assertFalse(staatEr("start zo vanzelf"))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(20))
+        assertNull(shadowOf(tv).nextStartedActivity)
+
+        besturing.newIntent(Intent(opgestart))
+        // Google kwam er nog even tussen. Dat houdt de app niet tegen.
+        besturing.newIntent(Intent(HomeDienst.HOME))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(8))
+        assertEquals(pakket("Netflix"), shadowOf(tv).nextStartedActivity.component?.packageName)
+        // Gewoon Home start niets.
+        besturing.newIntent(Intent(HomeDienst.HOME))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(20))
+        assertNull(shadowOf(tv).nextStartedActivity)
     }
 
     @Test fun `verwijderde en nieuwe app worden gezien als je terugkomt`() {

@@ -47,6 +47,16 @@ class Opslag(context: Context) {
         get() = la.getBoolean("home_gebruikt", false)
         set(nieuw) = la.edit().putBoolean("home_gebruikt", nieuw).apply()
 
+    /** De app die vanzelf start als de Chromecast opstart. Leeg betekent: geen. */
+    var startApp: String
+        get() = la.getString("start_app", null).orEmpty()
+        set(nieuw) = la.edit().putString("start_app", nieuw).apply()
+
+    /** Android telt hoe vaak hij is opgestart. Zo start de app maar één keer. */
+    var laatsteStart: Int
+        get() = la.getInt("laatste_start", -1)
+        set(nieuw) = la.edit().putInt("laatste_start", nieuw).apply()
+
     /** De laatste reservekopie, en wanneer die gemaakt is. */
     var kopie: Kopie?
         get() = Kopie.uitTekst(la.getString("kopie", null).orEmpty())

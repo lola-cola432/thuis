@@ -32,12 +32,12 @@ object Google {
     }
 
     /**
-     * Is dit het hoofdscherm van Google? Andere schermen van Google, zoals zoeken met je
+     * Is dit het hoofdscherm van Google, of de vraag wie er kijkt die daarvoor komt? Andere schermen van Google, zoals zoeken met je
      * stem, laten we met rust.
      */
     fun isStartscherm(context: Context, pakket: String, scherm: String) =
-        pakket in PAKKETTEN && context.packageManager.queryIntentActivities(home().setPackage(pakket), 0)
-            .any { scherm == it.activityInfo.name || scherm == it.activityInfo.targetActivity }
+        pakket in PAKKETTEN && (scherm.endsWith(".ProfileChooserActivity") || context.packageManager.queryIntentActivities(home().setPackage(pakket), 0)
+            .any { scherm == it.activityInfo.name || scherm == it.activityInfo.targetActivity })
 }
 
 /**
@@ -71,7 +71,10 @@ class HomeDienst : AccessibilityService() {
         if (!luistert) registerReceiver(schermUit, IntentFilter(Intent.ACTION_SCREEN_OFF))
         luistert = true
         // Net opgestart: dan staat Google er misschien al, en horen we dat niet meer.
-        if (opslag.homeAan && SystemClock.elapsedRealtime() < NET_OPGESTART) openThuis()
+        val keer = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, 0)
+        val eersteKeer = keer != opslag.laatsteStart
+        opslag.laatsteStart = keer
+        if (opslag.homeAan && SystemClock.elapsedRealtime() < NET_OPGESTART) openThuis(opgestart = eersteKeer)
     }
 
     /** Staat het uit in Thuis, dan krijgt de dienst ook geen toetsen meer. */
@@ -111,10 +114,13 @@ class HomeDienst : AccessibilityService() {
         openThuis()
     }
 
-    private fun openThuis() {
+    private fun openThuis(opgestart: Boolean = false) {
         googleMag = false
         runCatching {
-            startActivity(Intent(this, MainActivity::class.java).setAction(HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(
+                Intent(this, MainActivity::class.java).setAction(HOME).putExtra(OPGESTART, opgestart)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
         }
     }
 
@@ -130,6 +136,8 @@ class HomeDienst : AccessibilityService() {
     companion object {
         /** Zo weet Thuis dat je op de Home-knop drukte. */
         const val HOME = "nl.thuis.app.HOME"
+        /** De Chromecast is net opgestart. Dan mag er een app vanzelf starten. */
+        const val OPGESTART = "opgestart"
         private const val LANG = 700L
         private const val NET_OPGESTART = 3 * 60 * 1000L
 

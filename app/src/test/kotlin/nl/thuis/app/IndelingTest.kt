@@ -92,7 +92,7 @@ class IndelingTest {
 
     @Test fun `uiterlijk bewaren en kapotte opslag`() {
         val eigen = Uiterlijk(
-            Tegels.KLEIN, Achtergrond.ZWART, namen = false, datum = false, uitleg = false, Ruimte.RUIM, Hoeken.ROND, Letters.GROOT,
+            Tegels.KLEIN, Achtergrond.ZWART, namen = false, datum = false, uitleg = false, Ruimte.RUIM, Hoeken.ROND, Letters.GROOT, Rust.LANG,
         )
         assertEquals(eigen, Uiterlijk.uitTekst(eigen.naarTekst()))
         assertEquals(Uiterlijk(), Uiterlijk.uitTekst(""))

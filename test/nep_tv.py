@@ -385,6 +385,15 @@ def home_knop(apk):
     shell("input", "keyevent", "WAKEUP")
     thuis_blijft("na de slaapstand staat Thuis er")
 
+    # De eerste app kiezen als app die vanzelf start.
+    echte_home()
+    thuis_blijft("Home opent Thuis")
+    druk(OP, OP, OK, *[NEER] * 8, OK, NEER, OK)
+    foto("12-start-app")
+    druk(NEER, OK)
+    time.sleep(1)
+    foto("12-start-app-gekozen")
+
     print("opnieuw opstarten")
     begin = time.time()
     adb("reboot")
@@ -394,19 +403,25 @@ def home_knop(apk):
         time.sleep(1)
     klaar = time.time()
     print(f"Android klaar na {klaar - begin:.0f} s")
-    # Vlak na het opstarten wisselt het beeld nog. Thuis moet er daarna 8 seconden achter elkaar staan.
-    verloop, sinds = [], None
-    while time.time() - klaar < 90 and not (sinds and time.time() - sinds > 8):
+    # Eerst komt Thuis in beeld. Pas daarna start de gekozen app vanzelf.
+    verloop, foto_klaar = [], False
+    app = ""
+    while time.time() - klaar < 90 and not app:
         nu = voorop()
         if not verloop or verloop[-1][1] != nu:
             verloop.append((round(time.time() - klaar, 1), nu))
-        sinds = (sinds or time.time()) if nu == APP else None
+        gezien = [tijd for tijd, wie in verloop if wie == APP]
+        if nu == APP and not foto_klaar and time.time() - klaar - gezien[0] > 3:
+            foto("12-start-zo")
+            foto_klaar = True
+        if gezien and nu not in ("", APP) and time.time() - klaar - gezien[0] > 5:
+            app = nu
         time.sleep(.3)
     print("verloop na opstarten:", verloop)
-    if not sinds:
+    if not app or "launcher" in app:
         print(shell("logcat", "-d", "-t", "300", "ActivityTaskManager:I", "ActivityManager:W", "AndroidRuntime:E", "*:S"))
-        stop("na het opstarten blijft Thuis niet staan")
-    print("goed: na het opstarten staat Thuis er vanzelf")
+        stop("na het opstarten komt Thuis, en daarna de gekozen app")
+    print("goed: na het opstarten staat Thuis er vanzelf, en daarna start", app)
     foto("12-na-opstarten")
     shell("am", "start", "-a", "android.settings.SETTINGS")
     time.sleep(3)

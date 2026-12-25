@@ -14,6 +14,9 @@ enum class Hoeken(val maat: Int) { RECHT(0), GEWOON(14), ROND(28) }
 /** Hoe groot zijn de letters op het hoofdscherm? */
 enum class Letters(val keer: Float) { KLEIN(.88f), GEWOON(1f), GROOT(1.2f), HEEL_GROOT(1.4f) }
 
+/** Na hoeveel minuten niets doen zie je alleen nog de achtergrond en de klok? Nul is nooit. */
+enum class Rust(val minuten: Int) { UIT(0), KORT(2), GEWOON(5), LANG(10) }
+
 /**
  * De kleuren van het verloop, van linksonder naar rechtsboven. Heeft hij ook een [foto],
  * dan zie je het verloop alleen heel even, tot de foto er is.
@@ -46,8 +49,9 @@ data class Uiterlijk(
     val ruimte: Ruimte = Ruimte.GEWOON,
     val hoeken: Hoeken = Hoeken.GEWOON,
     val letters: Letters = Letters.GEWOON,
+    val rust: Rust = Rust.GEWOON,
 ) {
-    fun naarTekst() = listOf(tegels, achtergrond, namen, datum, uitleg, ruimte, hoeken, letters).joinToString(",")
+    fun naarTekst() = listOf(tegels, achtergrond, namen, datum, uitleg, ruimte, hoeken, letters, rust).joinToString(",")
 
     companion object {
         /** Een onbekend of kapot stukje wordt gewoon de standaardkeuze. */
@@ -65,6 +69,7 @@ data class Uiterlijk(
                 keuze(5, Ruimte.entries, gewoon.ruimte),
                 keuze(6, Hoeken.entries, gewoon.hoeken),
                 keuze(7, Letters.entries, gewoon.letters),
+                keuze(8, Rust.entries, gewoon.rust),
             )
         }
     }

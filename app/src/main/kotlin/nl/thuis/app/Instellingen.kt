@@ -40,6 +40,9 @@ interface Bediening {
     /** Opent de Home-knop Thuis? Null: Android staat het nog niet toe. */
     fun homeKnop(): Boolean?
     fun kiesHomeKnop()
+    /** De app die vanzelf start. Null: geen. */
+    fun startApp(): String?
+    fun kiesStartApp(pakket: String?)
     /** Wanneer de laatste kopie is gemaakt, of null. */
     fun kopieVan(): String?
     fun maakKopie()
@@ -63,11 +66,7 @@ class Instellingen(private val b: Bediening) {
             Regel(b.tekst(R.string.nieuwe_apps), b.tekst(R.string.nieuwe_apps_kort)) { b.nieuweApps() },
             Regel(b.tekst(if (b.erIsEenNieuweVersie()) R.string.nieuwe_versie else R.string.bijwerken), b.tekst(R.string.bijwerken_kort)) { b.werkBij() },
             verder(R.string.kopie, b.kopieVan() ?: b.tekst(R.string.kopie_geen), ::kopie),
-            Regel(b.tekst(R.string.home), b.tekst(when (b.homeKnop()) {
-                true -> R.string.home_thuis
-                false -> R.string.home_google
-                null -> R.string.home_uit
-            }), aan = b.homeKnop() == true) { b.kiesHomeKnop() },
+            verder(R.string.home, homeStaat(), ::home),
             Regel(b.tekst(R.string.gewoon_startscherm), b.tekst(R.string.gewoon_startscherm_kort)) { b.gewoonStartscherm() },
         )
     })
@@ -135,8 +134,32 @@ class Instellingen(private val b: Bediening) {
             kiezer(R.string.keuze_letters, R.array.letters, Letters.entries, { it.letters }) { copy(letters = it) },
             schakelaar(R.string.keuze_datum, b.uiterlijk.datum) { copy(datum = !datum) },
             schakelaar(R.string.keuze_uitleg, b.uiterlijk.uitleg) { copy(uitleg = !uitleg) },
+            kiezer(R.string.keuze_rust, R.array.rust, Rust.entries, { it.rust }) { copy(rust = it) },
         )
     })
+
+    private fun homeStaat() = b.tekst(when (b.homeKnop()) {
+        true -> R.string.home_thuis
+        false -> R.string.home_google
+        null -> R.string.home_uit
+    })
+
+    private fun home() = Lijst(b.tekst(R.string.home), {
+        val werkt = b.homeKnop() == true
+        val naam = b.apps().find { it.first == b.startApp() }?.second ?: b.tekst(R.string.start_geen)
+        listOf(
+            Regel(b.tekst(R.string.home_knop), homeStaat(), aan = werkt) { b.kiesHomeKnop() },
+            // Alleen met de Home-knop aan merkt Thuis dat de Chromecast opstart.
+            if (werkt) verder(R.string.start_app, naam, ::startApp)
+            else Regel(b.tekst(R.string.start_app), b.tekst(R.string.start_eerst_home)) { b.kiesHomeKnop() },
+        )
+    })
+
+    private fun startApp() = Lijst(b.tekst(R.string.start_app), {
+        val nu = b.apps().find { it.first == b.startApp() }?.first
+        listOf(Regel(b.tekst(R.string.start_geen), aan = true.takeIf { nu == null }) { b.kiesStartApp(null) }) +
+            b.apps().map { (pakket, naam, _) -> Regel(naam, aan = true.takeIf { nu == pakket }) { b.kiesStartApp(pakket) } }
+    }, b.apps().indexOfFirst { it.first == b.startApp() } + 1)
 
     private fun kopie() = Lijst(b.tekst(R.string.kopie), {
         val van = b.kopieVan()
