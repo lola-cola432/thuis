@@ -26,6 +26,7 @@ const val GRIJS = 0xFFCFC9D2.toInt()
 /** Een beetje doorzichtig. Zo past het bij elke achtergrond. */
 const val VLAK = 0x1FFFFFFF
 const val VLAK_DICHT = 0xFF2B272E.toInt()
+const val PANEEL_KLEUR = 0xFF1F1C22.toInt()
 /** Eén ronding voor alle knoppen en regels. */
 const val RONDING_KNOP = 16
 
@@ -78,6 +79,9 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
     /** Grootte van de naam. Bij 0 staat er geen naam onder. */
     var tekst = 36
         set(nieuw) { if (field != nieuw) { field = nieuw; naam = null; invalidate() } }
+    /** Hoe rond de hoeken zijn. In het plaatje zitten ze er al in, dit is voor de rand. */
+    var hoek = 14
+        set(nieuw) { if (field != nieuw) { field = nieuw; invalidate() } }
     var verplaatst = false
         set(nieuw) { field = nieuw; invalidate() }
 
@@ -105,7 +109,7 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
         } else {
             // Nog geen plaatje? Dan de eerste letter. Zo is een tegel nooit leeg.
             kwast.color = app.kleur
-            canvas.drawRoundRect(rand, maat.f(RONDING), maat.f(RONDING), kwast)
+            canvas.drawRoundRect(rand, maat.f(hoek), maat.f(hoek), kwast)
             letters.typeface = maat.vet
             letters.color = Color.WHITE
             letters.textSize = hoog * .5f
@@ -124,7 +128,7 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
     private fun tekenRand(canvas: Canvas) {
         val buiten = maat.f(KIER) + maat.f(DIKTE) / 2
         rand.inset(-buiten, -buiten)
-        val ronding = maat.f(RONDING) * GROEI + buiten
+        val ronding = if (hoek == 0) maat.f(4) else maat.f(hoek) * GROEI + buiten
         kwast.style = Paint.Style.STROKE
         kwast.strokeWidth = maat.f(DIKTE)
         kwast.color = Color.WHITE
@@ -167,7 +171,6 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
     }
 
     companion object {
-        const val RONDING = 14
         /** Zoveel groter is een gekozen tegel. De plaatjes zijn hierop gemaakt, en dus altijd scherp. */
         const val GROEI = 1.12f
         const val UITSTEEK = 52
@@ -181,40 +184,55 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
     }
 }
 
-/** Een regel op het scherm Aanpassen, met rechts een vinkje als hij aan staat. */
+/** Een regel in het paneel rechts, met een vinkje of een pijltje erachter. */
 class Rij(context: Context, maat: Maat) : Vak(context, maat) {
-    private val vinkje = Path()
+    private val lijn = Path()
 
-    var naam = ""
-        set(nieuw) { field = nieuw; beschrijf() }
-    var staat = ""
-        set(nieuw) { field = nieuw; beschrijf() }
-    /** Null betekent: geen vinkje, want er zijn meer dan twee mogelijkheden. */
-    var aan: Boolean? = true
-        set(nieuw) { field = nieuw; invalidate() }
-
-    private fun beschrijf() { contentDescription = "$naam. $staat"; invalidate() }
+    var regel: Regel? = null
+        set(nieuw) {
+            field = nieuw
+            contentDescription = if (nieuw?.staat.isNullOrEmpty()) nieuw?.naam else "${nieuw?.naam}. ${nieuw?.staat}"
+            invalidate()
+        }
 
     override fun onDraw(canvas: Canvas) {
+        val regel = regel ?: return
         val voor = if (isFocused) DONKER else Color.WHITE
         rand.set(0f, 0f, width.toFloat(), height.toFloat())
         kwast.style = Paint.Style.FILL
         kwast.color = if (isFocused) Color.WHITE else VLAK
         canvas.drawRoundRect(rand, maat.f(RONDING_KNOP), maat.f(RONDING_KNOP), kwast)
 
-        aan?.let { tekenVinkje(canvas, it, voor, if (isFocused) Color.WHITE else DONKER) }
+        regel.aan?.let { tekenVinkje(canvas, it, voor, if (isFocused) Color.WHITE else DONKER) }
+        if (regel.meer) tekenPijltje(canvas, voor)
         val links = maat.f(28)
-        val ruimte = width - links - maat.f(if (aan == null) 20 else 84)
+        val ruimte = width - links - maat.f(if (regel.aan == null && !regel.meer) 20 else 84)
         val y = height / 2f
+        val alleen = regel.staat.isEmpty()
         letters.color = voor
         letters.typeface = maat.vet
         letters.textSize = maat.f(34)
-        val past = TextUtils.ellipsize(naam, letters, ruimte, TextUtils.TruncateAt.END)
-        canvas.drawText(past, 0, past.length, links, y - maat.f(5), letters)
+        val naam = TextUtils.ellipsize(regel.naam, letters, ruimte, TextUtils.TruncateAt.END)
+        canvas.drawText(naam, 0, naam.length, links, if (alleen) y + maat.f(12) else y - maat.f(5), letters)
+        if (alleen) return
         letters.typeface = maat.gewoon
         letters.textSize = maat.f(29)
         letters.color = if (isFocused) DONKER else GRIJS
-        canvas.drawText(staat, links, y + maat.f(33), letters)
+        val staat = TextUtils.ellipsize(regel.staat, letters, ruimte, TextUtils.TruncateAt.END)
+        canvas.drawText(staat, 0, staat.length, links, y + maat.f(33), letters)
+    }
+
+    private fun tekenPijltje(canvas: Canvas, voor: Int) {
+        val x = width - maat.f(44)
+        val s = maat.f(10)
+        lijn.rewind()
+        lijn.moveTo(x - s / 2, height / 2f - s)
+        lijn.lineTo(x + s / 2, height / 2f)
+        lijn.lineTo(x - s / 2, height / 2f + s)
+        kwast.style = Paint.Style.STROKE
+        kwast.strokeWidth = maat.f(4)
+        kwast.color = voor
+        canvas.drawPath(lijn, kwast)
     }
 
     private fun tekenVinkje(canvas: Canvas, aan: Boolean, voor: Int, achter: Int) {
@@ -226,14 +244,14 @@ class Rij(context: Context, maat: Maat) : Vak(context, maat) {
         kwast.style = if (aan) Paint.Style.FILL else Paint.Style.STROKE
         canvas.drawCircle(x, y, straal, kwast)
         if (aan) {
-            vinkje.rewind()
-            vinkje.moveTo(x - straal * .45f, y + straal * .05f)
-            vinkje.lineTo(x - straal * .12f, y + straal * .36f)
-            vinkje.lineTo(x + straal * .45f, y - straal * .3f)
+            lijn.rewind()
+            lijn.moveTo(x - straal * .45f, y + straal * .05f)
+            lijn.lineTo(x - straal * .12f, y + straal * .36f)
+            lijn.lineTo(x + straal * .45f, y - straal * .3f)
             kwast.style = Paint.Style.STROKE
             kwast.strokeWidth = maat.f(6)
             kwast.color = achter
-            canvas.drawPath(vinkje, kwast)
+            canvas.drawPath(lijn, kwast)
         }
     }
 }

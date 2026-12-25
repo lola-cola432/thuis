@@ -57,22 +57,23 @@ class IndelingTest {
     }
 
     @Test fun `uiterlijk bewaren en kapotte opslag`() {
-        val eigen = Uiterlijk(Tegels.KLEIN, Achtergrond.ZWART, namen = false, datum = false, uitleg = false)
+        val eigen = Uiterlijk(
+            Tegels.KLEIN, Achtergrond.ZWART, namen = false, datum = false, uitleg = false, Ruimte.RUIM, Hoeken.ROND, Letters.GROOT,
+        )
         assertEquals(eigen, Uiterlijk.uitTekst(eigen.naarTekst()))
         assertEquals(Uiterlijk(), Uiterlijk.uitTekst(""))
         assertEquals(Uiterlijk(Tegels.GROOT), Uiterlijk.uitTekst("GROOT,ROZE,misschien"))
+        // Zo bewaarde versie 0.15 het. Die keuzes blijven staan.
+        assertEquals(Uiterlijk(Tegels.GROOT, Achtergrond.BOS, datum = false), Uiterlijk.uitTekst("GROOT,BOS,true,false,true"))
     }
 
-    @Test fun `zonder eigen foto sla je die over`() {
-        val laatste = Uiterlijk(achtergrond = Achtergrond.STERREN)
-        assertEquals(Achtergrond.PAARS, laatste.volgende(Keuze.ACHTERGROND).achtergrond)
-        assertEquals(Achtergrond.EIGEN, laatste.volgende(Keuze.ACHTERGROND, heeftEigenFoto = true).achtergrond)
-    }
-
-    @Test fun `elke keuze komt weer bij het begin uit`() {
-        Keuze.entries.forEach { keuze ->
-            val rond = generateSequence(Uiterlijk()) { it.volgende(keuze) }.drop(1).take(9).toList()
-            assertEquals(true, Uiterlijk() in rond)
-        }
+    @Test fun `reservekopie heen en terug`() {
+        val kopie = Kopie(Indeling(listOf("a.b", "c.d"), setOf("c.d")), Uiterlijk(Tegels.GROOT, letters = Letters.HEEL_GROOT))
+        assertEquals(kopie, Kopie.uitTekst(kopie.naarTekst()))
+        assertEquals(kopie, Kopie.uitTekst(kopie.naarTekst().replace("\n", "\r\n")))
+        val leeg = Kopie(Indeling(), Uiterlijk())
+        assertEquals(leeg, Kopie.uitTekst(leeg.naarTekst()))
+        listOf("", "zomaar tekst", "Thuis reservekopie 1", "<html>\n\n\n\n").forEach { assertNull(it, Kopie.uitTekst(it)) }
+        assertEquals(listOf("a.b"), Kopie.uitTekst("Thuis reservekopie 1\n\na.b <script> a.b\n")?.indeling?.volgorde)
     }
 }

@@ -4,15 +4,57 @@
 
     <string name="aanpassen">Aanpassen</string>
     <string name="instellingen">Instellingen</string>
-    <string name="uiterlijk">Uiterlijk</string>
     <string name="apps">Apps</string>
+    <string name="apps_uitleg">Kies wat je ziet</string>
+    <string name="scherm">Scherm</string>
+    <string name="scherm_uitleg">Letters, datum en uitleg</string>
+    <string name="nieuwe_apps_kort">Play Store, telefoon of computer</string>
+    <string name="bijwerken_kort">Kijk of er een nieuwe Thuis is</string>
+    <string name="keuze_grootte">Grootte</string>
+    <string name="keuze_ruimte">Ruimte ertussen</string>
+    <string name="keuze_hoeken">Hoeken</string>
+    <string name="keuze_letters">Letters</string>
+    <string-array name="ruimte">
+        <item>Smal</item>
+        <item>Gewoon</item>
+        <item>Ruim</item>
+    </string-array>
+    <string-array name="hoeken">
+        <item>Recht</item>
+        <item>Gewoon</item>
+        <item>Rond</item>
+    </string-array>
+    <string-array name="letters">
+        <item>Klein</item>
+        <item>Gewoon</item>
+        <item>Groot</item>
+        <item>Heel groot</item>
+    </string-array>
+    <string name="kopie">Reservekopie</string>
+    <string name="kopie_geen">Nog geen kopie</string>
+    <string name="kopie_van">Van %1$s</string>
+    <string name="kopie_maak">Maak een kopie</string>
+    <string name="kopie_terug">Zet de kopie terug</string>
+    <string name="kopie_telefoon">Naar telefoon of computer</string>
+    <string name="kopie_telefoon_uitleg">Bewaar hem ergens anders</string>
+    <string name="kopie_gemaakt">De kopie is gemaakt.</string>
+    <string name="kopie_vraag">Kopie terugzetten?</string>
+    <string name="kopie_vraag_uitleg">De volgorde van je apps en al je keuzes worden zoals in de kopie.</string>
+    <string name="kopie_ja">Terugzetten</string>
+    <string name="kopie_teruggezet">Je kopie is teruggezet.</string>
+    <string name="kopie_kapot">Dit is geen kopie van Thuis.</string>
+    <string name="standaard">Alles naar standaard</string>
+    <string name="standaard_kort">Begin opnieuw</string>
+    <string name="standaard_vraag">Alles naar standaard?</string>
+    <string name="standaard_uitleg">Je apps blijven op je Chromecast staan. De volgorde en al je keuzes worden zoals in het begin. Je reservekopie blijft bewaard.</string>
+    <string name="standaard_ja">Naar standaard</string>
+    <string name="standaard_klaar">Alles staat weer op standaard.</string>
     <string name="aan">Aan</string>
     <string name="uit">Uit</string>
     <string name="keuze_tegels">Tegels</string>
     <string name="keuze_achtergrond">Achtergrond</string>
-    <string name="keuze_eigen_foto">Eigen foto</string>
-    <string name="kies_foto">Kies een foto</string>
-    <string name="andere_foto">Kies een andere foto</string>
+    <string name="kies_foto">Kies een eigen foto</string>
+    <string name="andere_foto">Kies een andere eigen foto</string>
     <string name="keuze_namen">Namen van apps</string>
     <string name="keuze_datum">Datum</string>
     <string name="keuze_uitleg">Uitleg onderaan</string>
@@ -48,9 +90,7 @@
 
     <string name="hulp_thuis"><b>OK</b> openen\u2003\u2003<b>OK lang</b> verplaatsen, bijwerken en meer</string>
     <string name="hulp_verplaatsen"><b>Pijltjes</b> verplaatsen\u2003\u2003<b>OK</b> vastzetten\u2003\u2003<b>Terug</b> toch niet</string>
-    <string name="hulp_aanpassen"><b>OK</b> tonen of verbergen\u2003\u2003<b>Terug</b> klaar</string>
-
-    <string name="hulp_uiterlijk"><b>OK</b> volgende keuze\u2003\u2003<b>Terug</b> klaar</string>
+    <string name="hulp_paneel"><b>OK</b> kiezen\u2003\u2003<b>Terug</b> één stap terug</string>
 
     <string name="nieuwe_apps">Nieuwe apps</string>
     <string name="play_store">Play Store</string>

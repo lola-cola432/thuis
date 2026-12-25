@@ -31,6 +31,13 @@ class Opslag(context: Context) {
         get() = la.getLong("nieuwste", 0)
         set(nieuw) = la.edit().putLong("nieuwste", nieuw).apply()
 
+    /** De laatste reservekopie, en wanneer die gemaakt is. */
+    var kopie: Kopie?
+        get() = Kopie.uitTekst(la.getString("kopie", null).orEmpty())
+        set(nieuw) = la.edit().putString("kopie", nieuw?.naarTekst()).putLong("kopie_tijd", System.currentTimeMillis()).apply()
+
+    val kopieTijd: Long get() = la.getLong("kopie_tijd", 0)
+
     private fun regels(naam: String) =
         la.getString(naam, null).orEmpty().split("\n").filter { it.isNotEmpty() }
 }

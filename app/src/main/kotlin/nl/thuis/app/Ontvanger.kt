@@ -30,6 +30,9 @@ class Ontvanger(private val map: File, private val pagina: String, private val g
     interface Gebeurt {
         fun foto(bestand: File): String?
         fun app(bestand: File, herkomst: String?): String?
+        /** De reservekopie als tekst, om op te slaan op je telefoon of computer. */
+        fun kopie(): String
+        fun kopieTerug(tekst: String): String?
         fun voortgang(procent: Int)
         fun teVaakFout()
     }
@@ -91,12 +94,14 @@ class Ontvanger(private val map: File, private val pagina: String, private val g
         }
         val wat = pad.substringAfter('/', "")
         if (wat.isEmpty()) return 200 to pagina
+        if (soort == "GET" && wat == "kopie") return 200 to gebeurt.kopie()
         if (soort != "POST") throw Nee(405, "")
         if (!bezig.compareAndSet(false, true)) throw Nee(409, "Er komt al iets binnen. Wacht even.")
         try {
             val probleem = when (wat) {
                 "foto" -> bewaar(bron, lengte, MAX_FOTO) { gebeurt.foto(it) }
                 "app" -> bewaar(bron, lengte, MAX_APP) { gebeurt.app(it, null) }
+                "kopie" -> gebeurt.kopieTerug(String(lees(bron, lengte.coerceIn(0, 200_000).toInt()), Charsets.UTF_8))
                 "link" -> haalOp(String(lees(bron, lengte.coerceIn(0, 4000).toInt()), Charsets.UTF_8).trim())
                 else -> throw Nee(404, "")
             }

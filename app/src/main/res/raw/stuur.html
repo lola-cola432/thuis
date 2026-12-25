@@ -29,6 +29,9 @@ input[type=text]{width:100%;padding:.8rem;border:0;border-radius:12px;font:inher
 <input id="app" type="file"><label class="knop" for="app">Kies een app</label></section>
 <section><h2><label for="link">Link naar een app</label></h2><p>Je tv haalt het .apk-bestand zelf op.</p>
 <input id="link" type="text" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://"><button id="haal">Haal op</button></section>
+<section><h2>Reservekopie</h2><p>Bewaar je indeling en je keuzes. Je eigen foto zit er niet bij.</p>
+<button id="bewaar">Bewaar een kopie</button><p></p>
+<input id="kopie" type="file"><label class="knop" for="kopie">Zet een kopie terug</label></section>
 </div></main>
 <script>
 var $=function(i){return document.getElementById(i)},code=location.pathname.split('/')[1],bezig=false;
@@ -43,6 +46,12 @@ function stuur(wat,inhoud){
  x.onload=function(){bezig=false;zeg(x.responseText||'Dat ging niet goed. Probeer het nog eens.')};
  x.onerror=function(){bezig=false;zeg('Geen verbinding met je tv. Staat het scherm op je tv nog open?')};
  x.send(inhoud)}
-['foto','app'].forEach(function(w){$(w).onchange=function(){stuur(w,this.files[0]);this.value=''}});
+$('bewaar').onclick=function(){
+ var x=new XMLHttpRequest();x.open('GET','/'+code+'/kopie');
+ x.onload=function(){if(x.status!=200)return zeg(x.responseText);
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x.responseText],{type:'text/plain'}));
+  a.download='thuis-reservekopie.txt';a.click();zeg('De kopie is opgeslagen.')};
+ x.onerror=function(){zeg('Geen verbinding met je tv. Staat het scherm op je tv nog open?')};x.send()};
+['foto','app','kopie'].forEach(function(w){$(w).onchange=function(){stuur(w,this.files[0]);this.value=''}});
 $('haal').onclick=function(){stuur('link',$('link').value.trim())};
 </script></body></html>

@@ -11,9 +11,11 @@ Je opent Thuis als gewone app.
 - **OK lang** laat je een app verplaatsen, verbergen, bijwerken of verwijderen.
   Bijwerken opent de pagina van die app in de Play Store. Komt de app niet uit de Play Store?
   Dan opent de app zelf.
-- **Aanpassen** toont al je apps, ook de verborgen apps.
+- **Aanpassen**, en dan Apps, toont al je apps. Ook de verborgen apps.
 - **Instellingen** opent de instellingen van de Chromecast.
-- **Uiterlijk**, onder Aanpassen, laat je kiezen: tegelgrootte, achtergrond, eigen foto, namen, datum en uitleg.
+- Aanpassen opent een paneel rechts. Je scherm blijft ernaast staan, dus je ziet elke keuze meteen.
+  Je kiest de tegels, de ruimte ertussen, de hoeken, de letters en de achtergrond.
+- **Reservekopie** bewaart je indeling. Je kunt hem ook op je telefoon of computer zetten.
 - **Nieuwe apps**, onder Aanpassen, opent de Play Store of installeert een app die je zelf stuurt.
 - **Bijwerken** haalt de nieuwste versie op.
 - **Gewoon startscherm** is je weg terug.
@@ -47,6 +49,7 @@ Scan die met je telefoon, of typ het adres op je computer.
 | `Ontvanger.kt` | De pagina voor je telefoon of computer. De pagina zelf is `stuur.html`. |
 | `Qr.kt` | Maakt de code die je scant. |
 | `AppInstalleren.kt` | Installeert een app die je zelf stuurt. |
+| `Instellingen.kt` | Alle lijsten in het paneel rechts. |
 | `Vakken.kt` | Tekent de tegels. |
 | `MainActivity.kt` | Het scherm en de knoppen van de afstandsbediening. |
 | `Bijwerker.kt` | Haalt een nieuwe versie op en controleert die. |
