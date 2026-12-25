@@ -1,8 +1,11 @@
 package nl.thuis.app
 
-/** Hoe groot zijn de tegels? Hoe meer op een rij, hoe kleiner. */
-enum class Tegels(val opRij: Int, val rijen: Int, val tekst: Int) {
-    KLEIN(7, 3, 32), GEWOON(6, 3, 36), GROOT(4, 2, 46)
+/**
+ * Hoe groot zijn de tegels? Hoe meer op een rij, hoe kleiner. [tekst] is de grootte van de naam.
+ * De volgorde is die van de knop: na GEWOON komt meteen KLEIN.
+ */
+enum class Tegels(val opRij: Int, val tekst: Int) {
+    HEEL_GROOT(4, 46), GROOT(6, 36), GEWOON(8, 29), KLEIN(10, 27)
 }
 
 /** De kleuren van het verloop, van linksonder naar rechtsboven. Een foto kost veel meer geheugen. */

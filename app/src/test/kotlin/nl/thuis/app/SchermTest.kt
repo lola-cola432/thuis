@@ -126,10 +126,10 @@ class SchermTest {
         foto("1-thuis")
         assertEquals("Disney+", gekozen())
         druk(RECHTS, NEER)
-        assertEquals("YouTube", gekozen())
+        assertEquals("Zwelgje", gekozen())
         druk(OK)
         val intent = shadowOf(tv).nextStartedActivity
-        assertEquals(pakket("YouTube"), intent.component?.packageName)
+        assertEquals(pakket("Zwelgje"), intent.component?.packageName)
     }
 
     @Test fun `met veel apps schuift het scherm mee`() {
@@ -144,6 +144,23 @@ class SchermTest {
         druk(NEER, NEER, NEER, NEER)
         assertEquals("Zwelgje", gekozen())
         foto("2-onderaan")
+    }
+
+    @Test fun `wie al iets koos in een oudere versie krijgt ook kleinere tegels`() {
+        // Versie 0.8 bewaarde dit bij 6 op een rij, met een blauwe achtergrond.
+        context.getSharedPreferences("thuis", 0).edit().putString("uiterlijk", "GEWOON,BLAUW,true,true,true").commit()
+        open()
+        druk(RECHTS, RECHTS, RECHTS, RECHTS, RECHTS, RECHTS, RECHTS, RECHTS)
+        assertEquals("YouTube", gekozen())
+    }
+
+    @Test fun `kleinste tegels`() {
+        listOf("Apple TV", "Arte", "BBC iPlayer", "Pathé Thuis", "Kodi", "VLC", "Een app met een heel lange naam")
+            .forEachIndexed { i, naam -> zetApp(naam, Color.HSVToColor(floatArrayOf(i * 47f % 360, .8f, .7f)), i % 3 != 0) }
+        Opslag(context).uiterlijk = Uiterlijk(Tegels.KLEIN)
+        open()
+        druk(RECHTS, NEER)
+        foto("2-klein")
     }
 
     @Test fun `lang op OK opent het menu en kiest nog niets`() {
@@ -166,7 +183,7 @@ class SchermTest {
         foto("4-verplaatsen")
         druk(OK)
         assertEquals("Disney+", gekozen())
-        assertEquals(7, volgorde().indexOf(pakket("Disney+")))
+        assertEquals(9, volgorde().indexOf(pakket("Disney+")))
         assertTrue(staatEr("Disney+ staat nu hier."))
         assertNull(shadowOf(tv).nextStartedActivity)
     }
@@ -205,9 +222,11 @@ class SchermTest {
         druk(OP)
         assertEquals("Uiterlijk", gekozen())
         druk(OK)
-        assertEquals("Tegels. Gewoon, 6 op een rij", gekozen())
+        assertEquals("Tegels. Gewoon, 8 op een rij", gekozen())
         druk(OK)
-        assertEquals("Tegels. Groot, 4 op een rij", gekozen())
+        assertEquals("Tegels. Klein, 10 op een rij", gekozen())
+        druk(OK)
+        assertEquals("Tegels. Heel groot, 4 op een rij", gekozen())
         druk(RECHTS, OK, RECHTS, OK)
         assertEquals("Namen van apps. Uit", gekozen())
         foto("6-uiterlijk")
@@ -216,7 +235,7 @@ class SchermTest {
         druk(TERUG)
         wacht()
         assertEquals("Netflix", gekozen())
-        assertEquals(Uiterlijk(Tegels.GROOT, Achtergrond.BLAUW), Opslag(context).uiterlijk)
+        assertEquals(Uiterlijk(Tegels.HEEL_GROOT, Achtergrond.BLAUW), Opslag(context).uiterlijk)
         foto("7-grote-tegels")
     }
 

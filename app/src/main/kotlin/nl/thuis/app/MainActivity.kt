@@ -645,7 +645,10 @@ class MainActivity : Activity() {
     private fun vormRooster() {
         val tegels = uiterlijk.tegels
         val hoogte = Tegel.beeldHoogte(tegelBreedte()) + if (uiterlijk.namen) maat.px(tegels.tekst + 26) else 0
-        thuisRooster.vorm(tegels.opRij, hoogte, maat.px(TUSSEN), tegels.rijen)
+        val tussen = maat.px(TUSSEN)
+        // Zoveel hele rijen passen er. De rest komt in beeld door omlaag te gaan.
+        val rijen = (maat.px(VENSTER - VENSTER_RAND) + tussen) / (hoogte + tussen)
+        thuisRooster.vorm(tegels.opRij, hoogte, tussen, rijen)
     }
 
     private fun tegelBreedte(): Int {
@@ -668,7 +671,7 @@ class MainActivity : Activity() {
         thuisLaag.addView(bovenbalk(listOf(klok, datum), thuisKnoppen), balkPlek())
         thuisRooster = Rooster(this)
         thuisVenster = venster(thuisRooster)
-        thuisLaag.addView(thuisVenster, FrameLayout.LayoutParams(MATCH_PARENT, maat.px(785)).apply { topMargin = maat.px(165) })
+        thuisLaag.addView(thuisVenster, FrameLayout.LayoutParams(MATCH_PARENT, maat.px(VENSTER)).apply { topMargin = maat.px(165) })
         leeg = tekst(52).apply { gravity = Gravity.CENTER }
         thuisLaag.addView(leeg, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
 
@@ -685,7 +688,7 @@ class MainActivity : Activity() {
         aanpasRooster = Rooster(this).apply { vorm(AANPAS_KOLOMMEN, maat.px(124), maat.px(22), 5) }
         aanpasLaag.addView(
             venster(aanpasRooster),
-            FrameLayout.LayoutParams(MATCH_PARENT, maat.px(785)).apply { topMargin = maat.px(165) },
+            FrameLayout.LayoutParams(MATCH_PARENT, maat.px(VENSTER)).apply { topMargin = maat.px(165) },
         )
 
         hulp = tekst(36).apply { setTextColor(GRIJS) }
@@ -817,5 +820,8 @@ class MainActivity : Activity() {
         val STARTSCHERMEN = listOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher")
         const val AANPAS_KOLOMMEN = 4
         const val TUSSEN = 30
+        /** Hoe hoog het deel met de tegels is, en de ruimte daarbinnen boven de eerste rij. */
+        const val VENSTER = 785
+        const val VENSTER_RAND = 40
     }
 }

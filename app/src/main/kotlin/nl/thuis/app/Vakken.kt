@@ -127,7 +127,8 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
     private fun tekenNaam(canvas: Canvas, app: App, hoog: Float) {
         letters.textSize = maat.f(tekst)
         letters.color = if (isFocused) Color.WHITE else GRIJS
-        val past = naam ?: TextUtils.ellipsize(app.naam, letters, width.toFloat(), TextUtils.TruncateAt.END).also { naam = it }
+        // Een lange naam mag een stukje in de ruimte naast de tegel. Zo past hij vaker helemaal.
+        val past = naam ?: TextUtils.ellipsize(app.naam, letters, width + maat.f(NAAM_EXTRA), TextUtils.TruncateAt.END).also { naam = it }
         val x = (width - letters.measureText(past, 0, past.length)) / 2
         canvas.drawText(past, 0, past.length, x, hoog + maat.f(tekst + 14), letters)
     }
@@ -157,6 +158,7 @@ class Tegel(context: Context, maat: Maat) : Vak(context, maat) {
 
     companion object {
         const val RONDING = 14
+        private const val NAAM_EXTRA = 22
         private val GLOED = listOf(20 to 40, 15 to 70, 11 to 110)
 
         /** Tv-plaatjes zijn altijd 16 breed en 9 hoog, net als de tv zelf. */

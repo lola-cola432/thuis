@@ -14,9 +14,10 @@
     <string name="keuze_datum">Datum</string>
     <string name="keuze_uitleg">Uitleg onderaan</string>
     <string-array name="tegels">
-        <item>Klein, 7 op een rij</item>
-        <item>Gewoon, 6 op een rij</item>
-        <item>Groot, 4 op een rij</item>
+        <item>Heel groot, 4 op een rij</item>
+        <item>Groot, 6 op een rij</item>
+        <item>Gewoon, 8 op een rij</item>
+        <item>Klein, 10 op een rij</item>
     </string-array>
     <string-array name="achtergronden">
         <item>Paars</item>
