@@ -1,10 +1,12 @@
 """Bedient Thuis in een nep-tv, met de knoppen van een afstandsbediening.
 
     python3 test/nep_tv.py bedienen thuis.apk proef.apk
+    python3 test/nep_tv.py home thuis.apk
     python3 test/nep_tv.py bijwerken thuis-oud.apk NIEUW_NUMMER
 
 Schermfoto's komen in de map fotos.
 """
+import json
 import os
 import re
 import subprocess
@@ -326,12 +328,25 @@ HOME_DIENST = f"{APP}/{APP}.HomeDienst"
 
 
 def echte_home(seconden=.1):
-    """Drukt op een knop van de nep-tv zelf. 'input keyevent' gaat langs de dienst heen."""
-    # adb emu stuurt naar het toetsenbord van de emulator, net als een echte afstandsbediening.
-    for stand in (1, 0):
-        adb("emu", "event", "send", f"EV_KEY:KEY_HOMEPAGE:{stand}")
-        if stand:
-            time.sleep(seconden)
+    """Drukt op Home op een nagemaakte afstandsbediening.
+
+    'input keyevent' gaat langs de dienst heen, een echte afstandsbediening niet.
+    """
+    toets = 172  # KEY_HOMEPAGE
+    regels = [
+        {"id": 1, "command": "register", "name": "Nep-afstandsbediening", "vid": 0x18d1, "pid": 0x4e51, "bus": "usb",
+         "configuration": [{"type": 100, "data": [1]}, {"type": 101, "data": [toets]}]},
+        {"id": 1, "command": "delay", "duration": 2000},
+        {"id": 1, "command": "inject", "events": [1, toets, 1, 0, 0, 0]},
+        {"id": 1, "command": "delay", "duration": int(seconden * 1000)},
+        {"id": 1, "command": "inject", "events": [1, toets, 0, 0, 0, 0]},
+        {"id": 1, "command": "delay", "duration": 1000},
+    ]
+    r = subprocess.run(["adb", "shell", "uinput", "-"], input="\n".join(map(json.dumps, regels)).encode(),
+                       capture_output=True, timeout=60)
+    fout = (r.stdout + r.stderr).decode(errors="replace").strip()
+    if fout:
+        print("uinput:", fout[:600])
 
 
 def thuis_blijft(wat):
@@ -434,5 +449,9 @@ def bijwerken(apk, nieuw):
 
 if sys.argv[1] == "bedienen":
     bedienen(sys.argv[2], sys.argv[3])
+elif sys.argv[1] == "home":
+    adb("install", "-r", sys.argv[2])
+    start()
+    home_knop(sys.argv[2])
 else:
     bijwerken(sys.argv[2], int(sys.argv[3]))
