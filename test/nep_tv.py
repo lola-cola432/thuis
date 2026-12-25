@@ -1,6 +1,6 @@
 """Bedient Thuis in een nep-tv, met de knoppen van een afstandsbediening.
 
-    python3 test/nep_tv.py bedienen thuis.apk
+    python3 test/nep_tv.py bedienen thuis.apk proef.apk
     python3 test/nep_tv.py bijwerken thuis-oud.apk NIEUW_NUMMER
 
 Schermfoto's komen in de map fotos.
@@ -10,6 +10,8 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 
 APP = "nl.thuis.app"
@@ -112,7 +114,89 @@ def nummer():
     return int(m.group(1)) if m else 0
 
 
-def bedienen(apk):
+def zeg_ja(woorden, klaar, seconden=90):
+    """Drukt op de knop in een vraag van Android zelf, tot klaar() waar is."""
+    einde = time.time() + seconden
+    while not klaar() and time.time() < einde:
+        for tekst in woorden:
+            if voorop() != APP and any(t == tekst for t, _, _ in scherm()):
+                foto("3-vraag-van-android")
+                for _ in range(4):
+                    if gekozen() == tekst:
+                        druk(OK)
+                        break
+                    druk(RECHTS)
+        time.sleep(1)
+
+
+def stuur(wat, bestand):
+    """Doet wat de webpagina op je telefoon doet."""
+    alles = " ".join(t for t, _, _ in scherm())
+    m = re.search(r"\d+\.\d+\.\d+\.\d+:(\d+)\s+Code: (\d{3}) (\d{3})", alles)
+    if not m:
+        stop(f"geen adres en code: {alles}")
+    adb("forward", "tcp:9080", f"tcp:{m.group(1)}")
+    with open(bestand, "rb") as f:
+        vraag = urllib.request.Request(f"http://127.0.0.1:9080/{m.group(2)}{m.group(3)}/{wat}", data=f.read())
+    try:
+        print("goed: gestuurd:", urllib.request.urlopen(vraag, timeout=60).read().decode())
+    except urllib.error.HTTPError as e:
+        stop(f"sturen: {e.code} {e.read().decode()}")
+
+
+def sturen(proef):
+    """Een app en een foto sturen, en de app echt installeren."""
+    shell("svc", "wifi", "enable")
+    shell("svc", "data", "enable")
+    # Zo geef je op de tv één keer toestemming.
+    shell("appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
+    time.sleep(10)
+    shell("am", "force-stop", APP)
+    start()
+    druk(OP, OK, OP, RECHTS)
+    is_gekozen("Nieuwe apps")
+    druk(OK)
+    is_gekozen("Play Store")
+    foto("10-nieuwe-apps")
+    druk(OK)
+    wacht(lambda: voorop() not in ("", APP), "de Play Store staat open")
+    print("Play Store opent:", voorop())
+    start()
+    is_gekozen("Nieuwe apps")
+    druk(OK, NEER, OK)
+    is_gekozen("Klaar")
+    foto("10-sturen")
+    stuur("app", proef)
+    staat_er("Proefapp installeren?")
+    foto("10-app-vraag")
+    druk(OK)
+    zeg_ja(("Install", "Installeren"), lambda: "nl.thuis.proef" in shell("pm", "list", "packages"))
+    staat_er("Proefapp is ge")
+    foto("10-app-klaar")
+    if not any("Proefapp. Op het scherm" in t for t, _, _ in scherm()):
+        stop("de nieuwe app staat niet in de lijst")
+
+    druk(LINKS)
+    is_gekozen("Uiterlijk")
+    druk(OK, RECHTS, RECHTS, OK)
+    is_gekozen("Klaar")
+    stuur("foto", "fotos/4-aanpassen.png")
+    staat_er("Je foto is nu de achtergrond")
+    time.sleep(1)
+    foto("11-eigen-foto")
+    shell("am", "force-stop", APP)
+    print("openen met foto:", start(), "ms")
+    time.sleep(2)
+    foto("11-thuis-met-foto")
+    print("geheugen met foto:", geheugen(), "MB")
+
+
+def geheugen():
+    m = re.search(r"TOTAL PSS:\s+(\d+)", shell("dumpsys", "meminfo", APP))
+    return int(m.group(1)) // 1024 if m else "?"
+
+
+def bedienen(apk, proef):
     adb("install", "-r", apk)
     # Het startscherm moet zonder internet werken. In bouwen.yml krijgt deze nep-tv
     # ook een dood adresboek (dns), zodat hij GitHub echt niet kan vinden.
@@ -168,7 +252,7 @@ def bedienen(apk):
     druk(OP, OK, OP, OK, OK, OK, OK)
     is_gekozen("Tegels. Gewoon")
     druk(TERUG)
-    druk(OP, RECHTS)
+    druk(OP, RECHTS, RECHTS)
     is_gekozen("Bijwerken")
     druk(OK)
     staat_er("Geen verbinding", 90)
@@ -214,8 +298,8 @@ def bedienen(apk):
     foto("9-app-open")
 
     start()
-    geheugen = re.search(r"TOTAL PSS:\s+(\d+)", shell("dumpsys", "meminfo", APP))
-    print("geheugen:", int(geheugen.group(1)) // 1024 if geheugen else "?", "MB")
+    print("geheugen:", geheugen(), "MB")
+    sturen(proef)
     if "FATAL EXCEPTION" in shell("logcat", "-d", "AndroidRuntime:E", "*:S"):
         stop("er is iets gecrasht")
 
@@ -231,21 +315,14 @@ def bijwerken(apk, nieuw):
     druk(OK, lang=True)
     druk(OK, RECHTS, OK)  # indeling veranderen, om te zien of die blijft
     volgorde = [t for t, _, _ in scherm() if t][:8]
-    druk(OP, OK, OP, RECHTS)
+    druk(OP, OK, OP)
+    for _ in range(3):  # In een oude versie kan de knop op een andere plek staan.
+        if gekozen() != "Nieuwe versie":
+            druk(RECHTS)
     is_gekozen("Nieuwe versie")
     foto("2-knop")
     druk(OK)
-    einde = time.time() + 90
-    while nummer() != nieuw and time.time() < einde:
-        for tekst in ("Update", "Install", "Bijwerken", "Installeren"):
-            if voorop() != APP and any(t == tekst for t, _, _ in scherm()):
-                foto("3-vraag")
-                for _ in range(4):
-                    if gekozen() == tekst:
-                        druk(OK)
-                        break
-                    druk(RECHTS)
-        time.sleep(1)
+    zeg_ja(("Update", "Install", "Bijwerken", "Installeren"), lambda: nummer() == nieuw)
     if nummer() != nieuw:
         stop(f"versie {nummer()} in plaats van {nieuw}")
     print("goed: bijgewerkt naar", nieuw)
@@ -262,6 +339,6 @@ def bijwerken(apk, nieuw):
 
 
 if sys.argv[1] == "bedienen":
-    bedienen(sys.argv[2])
+    bedienen(sys.argv[2], sys.argv[3])
 else:
     bijwerken(sys.argv[2], int(sys.argv[3]))

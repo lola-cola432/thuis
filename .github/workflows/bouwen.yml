@@ -55,6 +55,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android/sdk/ndk
+      - name: Kleine proefapp maken, om te installeren
+        run: bash test/proefapp.sh proef.apk
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -65,7 +67,7 @@ jobs:
           disable-animations: true
           # Het laatste stuk zorgt dat er geen internet is.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 192.0.2.1
-          script: python3 test/nep_tv.py bedienen uitslag/outputs/apk/release/app-release.apk
+          script: python3 test/nep_tv.py bedienen uitslag/outputs/apk/release/app-release.apk proef.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

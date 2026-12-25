@@ -10,6 +10,9 @@
     <string name="uit">Uit</string>
     <string name="keuze_tegels">Tegels</string>
     <string name="keuze_achtergrond">Achtergrond</string>
+    <string name="keuze_eigen_foto">Eigen foto</string>
+    <string name="kies_foto">Kies een foto</string>
+    <string name="andere_foto">Kies een andere foto</string>
     <string name="keuze_namen">Namen van apps</string>
     <string name="keuze_datum">Datum</string>
     <string name="keuze_uitleg">Uitleg onderaan</string>
@@ -24,6 +27,11 @@
         <item>Blauw</item>
         <item>Groen</item>
         <item>Zwart</item>
+        <item>Foto: bergmeer</item>
+        <item>Foto: bos</item>
+        <item>Foto: avond</item>
+        <item>Foto: sterren</item>
+        <item>Je eigen foto</item>
     </string-array>
     <string name="bijwerken">Bijwerken</string>
     <string name="nieuwe_versie">Nieuwe versie</string>
@@ -43,6 +51,34 @@
     <string name="hulp_aanpassen"><b>OK</b> tonen of verbergen\u2003\u2003<b>Terug</b> klaar</string>
 
     <string name="hulp_uiterlijk"><b>OK</b> volgende keuze\u2003\u2003<b>Terug</b> klaar</string>
+
+    <string name="nieuwe_apps">Nieuwe apps</string>
+    <string name="play_store">Play Store</string>
+    <string name="van_telefoon">Van telefoon of computer</string>
+    <string name="klaar">Klaar</string>
+    <string name="installeren">Installeren</string>
+    <string name="nieuwe_apps_uitleg">Kies waar je de app vandaan haalt.</string>
+    <string name="stuur_scan">Je telefoon moet op dezelfde wifi zitten als je tv.\nScan de code met de camera van je telefoon.</string>
+    <string name="stuur_typ">Of typ dit op je computer:\n%1$s\nCode: %2$s</string>
+    <string name="stuur_wacht">Laat dit scherm open.</string>
+    <string name="stuur_bezig">Er komt iets binnen… %1$d%%</string>
+    <string name="stuur_geen_wifi">Je Chromecast heeft geen wifi. Kies Instellingen en zet wifi aan.</string>
+    <string name="stuur_dicht">Er was te vaak een foute code. Daarom is de pagina dicht.</string>
+    <string name="foto_staat_er">Je foto is nu de achtergrond.</string>
+    <string name="foto_kapot">Deze foto lukt niet. Probeer een andere.</string>
+    <string name="app_kapot">Dit is geen app voor je Chromecast. Je hebt een bestand nodig dat eindigt op .apk</string>
+    <string name="app_vraag">%1$s installeren?</string>
+    <string name="app_vraag_update">%1$s bijwerken?</string>
+    <string name="app_uitleg">Versie %1$s, %2$d MB\nVan: %3$s\n\nInstalleer alleen apps die je vertrouwt.</string>
+    <string name="app_van_link">de link op %1$s</string>
+    <string name="app_van_wifi">je telefoon of computer</string>
+    <string name="app_bezig">%1$s klaarzetten…</string>
+    <string name="app_klaar">%1$s is geïnstalleerd. Een nieuwe app staat achteraan.</string>
+    <string name="app_gestopt">%1$s is niet geïnstalleerd.</string>
+    <string name="app_botst">Er staat al een andere soort %1$s op je Chromecast.\nVerwijder die eerst.</string>
+    <string name="app_past_niet">%1$s past niet op je Chromecast.</string>
+    <string name="app_mislukt">%1$s installeren is niet gelukt. Er is niets veranderd.</string>
+    <string name="app_mag_niet">Thuis mag nog geen apps installeren.\nZet Thuis aan in de lijst. Druk daarna op Terug.</string>
 
     <string name="zoeken">Je apps worden opgezocht…</string>
     <string name="leeg">Er staan geen apps op het scherm. Kies Aanpassen.</string>

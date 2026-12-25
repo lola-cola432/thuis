@@ -63,9 +63,15 @@ class IndelingTest {
         assertEquals(Uiterlijk(Tegels.GROOT), Uiterlijk.uitTekst("GROOT,ROZE,misschien"))
     }
 
+    @Test fun `zonder eigen foto sla je die over`() {
+        val laatste = Uiterlijk(achtergrond = Achtergrond.STERREN)
+        assertEquals(Achtergrond.PAARS, laatste.volgende(Keuze.ACHTERGROND).achtergrond)
+        assertEquals(Achtergrond.EIGEN, laatste.volgende(Keuze.ACHTERGROND, heeftEigenFoto = true).achtergrond)
+    }
+
     @Test fun `elke keuze komt weer bij het begin uit`() {
         Keuze.entries.forEach { keuze ->
-            val rond = generateSequence(Uiterlijk()) { it.volgende(keuze) }.drop(1).take(4).toList()
+            val rond = generateSequence(Uiterlijk()) { it.volgende(keuze) }.drop(1).take(9).toList()
             assertEquals(true, Uiterlijk() in rond)
         }
     }

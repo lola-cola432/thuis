@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
@@ -21,6 +22,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,6 +53,8 @@ class SchermTest {
 
     @Before fun begin() {
         // Niet naar GitHub kijken tijdens de test.
+        Foto.geheugen = ImageDecoder.ALLOCATOR_SOFTWARE
+        Ontvanger.zoekAdres = { "192.168.1.23" }
         Opslag(context).laatstGekeken = System.currentTimeMillis()
         namen.forEachIndexed { i, naam -> zetApp(naam, Color.HSVToColor(floatArrayOf(i * 36f, .9f, .9f))) }
     }
@@ -201,6 +206,74 @@ class SchermTest {
         assertEquals(pakket("Netflix"), shadowOf(tv).nextStartedActivity.component?.packageName)
     }
 
+    /** Wat er na de code op het scherm staat. */
+    private fun code() = alles().filterIsInstance<TextView>().firstNotNullOf { Regex("Code: (\\d{3} \\d{3})").find(it.text) }.groupValues[1].replace(" ", "")
+
+    private fun stuur(pad: String, inhoud: ByteArray?): Pair<Int, String> {
+        var uit: Pair<Int, String>? = null
+        val draad = Thread {
+            val v = URL("http://127.0.0.1:${poort()}/$pad").openConnection() as HttpURLConnection
+            if (inhoud != null) { v.doOutput = true; v.outputStream.use { it.write(inhoud) } }
+            val nummer = v.responseCode
+            uit = nummer to (if (nummer < 400) v.inputStream else v.errorStream).use { it.readBytes().decodeToString() }
+        }
+        draad.start(); draad.join(20_000)
+        wacht()
+        return uit!!
+    }
+    private fun poort() = alles().filterIsInstance<TextView>().firstNotNullOf { Regex("192.168.1.23:(\\d+)").find(it.text) }.groupValues[1]
+
+    @Test fun `eigen foto sturen vanaf de telefoon`() {
+        open()
+        druk(OP, OK, OP, OK, RECHTS, RECHTS, OK)
+        assertEquals("Klaar", gekozen())
+        foto("8-sturen")
+        val code = code()
+        assertTrue(stuur("", null).second.startsWith("<!DOCTYPE html>"))
+        assertEquals(403, stuur(if (code == "000000") "000001/foto" else "000000/foto", ByteArray(9)).first)
+        assertEquals(422, stuur("$code/foto", "geen foto".toByteArray()).first)
+        assertTrue(staatEr("Deze foto lukt niet"))
+        val licht = Bitmap.createBitmap(900, 1200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val uit = java.io.ByteArrayOutputStream().also { licht.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        assertEquals(200, stuur("$code/foto", uit.toByteArray()).first)
+        assertTrue(staatEr("Je foto is nu de achtergrond"))
+        assertEquals(Achtergrond.EIGEN, Opslag(context).uiterlijk.achtergrond)
+        val bewaard = android.graphics.BitmapFactory.decodeFile(File(context.filesDir, "achtergrond.jpg").path)
+        assertEquals(1920 to 1080, bewaard.width to bewaard.height)
+        assertTrue("wit moet donker genoeg worden", Color.red(bewaard.getPixel(9, 9)) < 95)
+        druk(LINKS)
+        assertEquals("Achtergrond. Je eigen foto", gekozen())
+        foto("8-eigen-foto")
+    }
+
+    @Test fun `iets anders dan een app wordt niet geinstalleerd`() {
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        open()
+        druk(OP, OK, OP, RECHTS)
+        assertEquals("Nieuwe apps", gekozen())
+        druk(OK)
+        foto("8-nieuwe-apps")
+        assertEquals("Play Store", gekozen())
+        druk(NEER, OK)
+        assertEquals("Klaar", gekozen())
+        assertEquals(422, stuur("${code()}/app", "geen app".toByteArray()).first)
+        assertEquals(422, stuur("${code()}/link", "http://voorbeeld.nl/a.apk".toByteArray()).first)
+        assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("binnen") })
+        val poort = poort()
+        druk(TERUG)
+        assertEquals("Nieuwe apps", gekozen())
+        assertTrue(runCatching { java.net.Socket("127.0.0.1", poort.toInt()).close() }.isFailure)
+    }
+
+    @Test fun `foto als achtergrond`() {
+        for (soort in listOf(Achtergrond.MEER, Achtergrond.BOS, Achtergrond.AVOND, Achtergrond.STERREN)) {
+            Opslag(context).uiterlijk = Uiterlijk(achtergrond = soort)
+            open()
+            foto("9-${soort.name.lowercase()}")
+            if (soort != Achtergrond.STERREN) besturing.pause().stop().destroy()
+        }
+    }
+
     @Test fun `verplaatsen vastzetten`() {
         open()
         okLang(); druk(OK, RECHTS, NEER)
@@ -251,7 +324,9 @@ class SchermTest {
         assertEquals("Tegels. Klein, 10 op een rij", gekozen())
         druk(OK)
         assertEquals("Tegels. Heel groot, 4 op een rij", gekozen())
-        druk(RECHTS, OK, RECHTS, OK)
+        druk(RECHTS, OK, RECHTS)
+        assertEquals("Eigen foto. Kies een foto", gekozen())
+        druk(RECHTS, OK)
         assertEquals("Namen van apps. Uit", gekozen())
         foto("6-uiterlijk")
         druk(OK, TERUG)
@@ -278,7 +353,7 @@ class SchermTest {
         assertEquals(Settings.ACTION_SETTINGS, shadowOf(tv).nextStartedActivity.action)
         druk(NEER); okLang(); druk(NEER, NEER, NEER, OK)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(tv).nextStartedActivity.action)
-        druk(OP, LINKS, OK, OP, RECHTS, RECHTS)
+        druk(OP, LINKS, OK, OP, RECHTS, RECHTS, RECHTS)
         assertEquals("Gewoon startscherm", gekozen())
         druk(OK)
         val terug = shadowOf(tv).nextStartedActivity

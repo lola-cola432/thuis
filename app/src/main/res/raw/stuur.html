@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Naar je tv sturen</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#241a20;color:#fff;font:19px/1.55 Verdana,"DejaVu Sans",sans-serif}
+main{max-width:34rem;margin:auto;padding:1.5rem 1.2rem 3rem}
+h1{font-size:1.7rem;line-height:1.25;margin:.4rem 0 1.4rem}
+section{background:#3a3036;border-radius:16px;padding:1.1rem;margin:0 0 1rem}
+h2{font-size:1.2rem;margin:0 0 .3rem}
+p{margin:0 0 .9rem;color:#e6dbe0}
+label.knop,button{display:block;width:100%;padding:.9rem;border:0;border-radius:12px;background:#fff;color:#241a20;font:inherit;font-weight:bold;text-align:center;cursor:pointer}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=file]:focus-visible+label,button:focus-visible{outline:4px solid #ffc46b;outline-offset:2px}
+input[type=text]{width:100%;padding:.8rem;border:0;border-radius:12px;font:inherit;margin:0 0 .7rem}
+#stand{position:sticky;top:0;background:#ffc46b;color:#241a20;border-radius:12px;padding:.9rem;margin:0 0 1rem;font-weight:bold}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Naar je tv sturen</h1>
+<div id="stand" role="status" hidden></div>
+<section id="vraag" hidden>
+<h2><label for="code">Code</label></h2><p>Typ de 6 cijfers die op je tv staan.</p>
+<input id="code" type="text" inputmode="numeric" autocomplete="off" maxlength="7"><button id="verder">Verder</button>
+</section>
+<div id="keuzes" hidden>
+<section><h2>Foto</h2><p>Deze foto komt achter de tegels.</p>
+<input id="foto" type="file" accept="image/jpeg,image/png,image/webp"><label class="knop" for="foto">Kies een foto</label></section>
+<section><h2>App</h2><p>Kies een bestand dat eindigt op .apk. Je tv vraagt daarna of het mag.</p>
+<input id="app" type="file"><label class="knop" for="app">Kies een app</label></section>
+<section><h2><label for="link">Link naar een app</label></h2><p>Je tv haalt het .apk-bestand zelf op.</p>
+<input id="link" type="text" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://"><button id="haal">Haal op</button></section>
+</div></main>
+<script>
+var $=function(i){return document.getElementById(i)},code=location.pathname.split('/')[1],bezig=false;
+function zeg(t){$('stand').hidden=!t;$('stand').textContent=t}
+$(code?'keuzes':'vraag').hidden=false;
+$('verder').onclick=function(){var c=$('code').value.replace(/\D/g,'');if(c.length==6)location.href='/'+c;else zeg('De code heeft 6 cijfers.')};
+$('code').onkeydown=function(e){if(e.key=='Enter')$('verder').click()};
+function stuur(wat,inhoud){
+ if(bezig||!inhoud)return;bezig=true;zeg('Bezig…');
+ var x=new XMLHttpRequest();x.open('POST','/'+code+'/'+wat);
+ x.upload.onprogress=function(e){if(e.lengthComputable&&wat!='link')zeg('Versturen… '+Math.round(e.loaded*100/e.total)+'%')};
+ x.onload=function(){bezig=false;zeg(x.responseText||'Dat ging niet goed. Probeer het nog eens.')};
+ x.onerror=function(){bezig=false;zeg('Geen verbinding met je tv. Staat het scherm op je tv nog open?')};
+ x.send(inhoud)}
+['foto','app'].forEach(function(w){$(w).onchange=function(){stuur(w,this.files[0]);this.value=''}});
+$('haal').onclick=function(){stuur('link',$('link').value.trim())};
+</script></body></html>

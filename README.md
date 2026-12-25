@@ -3,7 +3,7 @@
 Een rustig startscherm voor de Chromecast met Google TV. Alleen je apps, in grote tegels.
 Geen reclame, geen account.
 
-## Wat kan deze eerste versie?
+## Wat kan Thuis?
 
 Je opent Thuis als gewone app.
 
@@ -13,7 +13,8 @@ Je opent Thuis als gewone app.
   Dan opent de app zelf.
 - **Aanpassen** toont al je apps, ook de verborgen apps.
 - **Instellingen** opent de instellingen van de Chromecast.
-- **Uiterlijk**, onder Aanpassen, laat je kiezen: tegelgrootte, achtergrond, namen, datum en uitleg.
+- **Uiterlijk**, onder Aanpassen, laat je kiezen: tegelgrootte, achtergrond, eigen foto, namen, datum en uitleg.
+- **Nieuwe apps**, onder Aanpassen, opent de Play Store of installeert een app die je zelf stuurt.
 - **Bijwerken** haalt de nieuwste versie op.
 - **Gewoon startscherm** is je weg terug.
 
@@ -25,6 +26,16 @@ Het scherm werkt zonder internet. Alleen Bijwerken gebruikt internet.
 Thuis kijkt hooguit één keer per dag zelf of er een nieuwe versie is.
 Thuis verstuurt niets over jou of je apps.
 
+## Iets sturen van je telefoon of computer
+
+Zo stuur je een eigen foto of een app (.apk) naar de tv. Thuis laat dan een code zien.
+Scan die met je telefoon, of typ het adres op je computer.
+
+- Het gaat over je eigen wifi. Er zit geen dienst of account tussen.
+- De pagina bestaat alleen zolang dat scherm open is. De code is elke keer anders.
+- Je ziet eerst welke app het is. Daarna vraagt Android nog een keer of het mag.
+- Je foto blijft op je eigen Chromecast.
+
 ## Hoe zit de app in elkaar?
 
 | Bestand | Wat doet het? |
@@ -32,6 +43,10 @@ Thuis verstuurt niets over jou of je apps.
 | `Indeling.kt` | Onthoudt welke apps je ziet, en in welke volgorde. |
 | `Apps.kt` | Zoekt op welke apps er zijn. Kiest een kleur per tegel. |
 | `Uiterlijk.kt` | Alle keuzes voor hoe het eruitziet. |
+| `Foto.kt` | De foto achter de tegels. |
+| `Ontvanger.kt` | De pagina voor je telefoon of computer. De pagina zelf is `stuur.html`. |
+| `Qr.kt` | Maakt de code die je scant. |
+| `AppInstalleren.kt` | Installeert een app die je zelf stuurt. |
 | `Vakken.kt` | Tekent de tegels. |
 | `MainActivity.kt` | Het scherm en de knoppen van de afstandsbediening. |
 | `Bijwerker.kt` | Haalt een nieuwe versie op en controleert die. |
@@ -46,5 +61,14 @@ Thuis verstuurt niets over jou of je apps.
 
 De sleutel van de app staat in GitHub Secrets, niet in deze map.
 Android weigert een update met een andere sleutel.
+
+De meegeleverde foto's zijn vrij te gebruiken (CC0). Ze zijn donkerder gemaakt.
+
+| Foto | Maker | Bron |
+| --- | --- | --- |
+| Bergmeer | Pitchanok | https://skitterphoto.com/photos/8323/trakking |
+| Bos | Monika Murren | https://magdeleine.co/photo-by-monika-murren-n-1640/ |
+| Avond | Quangpraha | https://pixabay.com/en/boats-sea-coast-calm-rowing-boats-3051610/ |
+| Sterren | Bryant Stiven Salazar Aguirre | https://magdeleine.co/photo-by-bryant-stiven-salazar-aguirre-n-1374-2/ |
 
 Het lettertype is Atkinson Hyperlegible. Zie `LETTERTYPE-LICENTIE.txt`.

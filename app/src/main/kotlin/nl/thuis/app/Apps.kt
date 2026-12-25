@@ -126,7 +126,7 @@ class AppZoeker(private val context: Context) {
  * Play Store. Null betekent: de app komt ergens anders vandaan, en heeft daar misschien geen pagina.
  */
 object UpdatePlek {
-    private const val PLAY_STORE = "com.android.vending"
+    const val PLAY_STORE = "com.android.vending"
 
     fun inPlayStore(context: Context, pakket: String): Intent? {
         if (pakket == PLAY_STORE) return null // De Play Store heeft geen pagina van zichzelf.

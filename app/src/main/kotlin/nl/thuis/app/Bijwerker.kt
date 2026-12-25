@@ -76,52 +76,36 @@ class Bijwerker(private val context: Context) {
      * Klopt het controlegetal niet, dan gooien we alles weg.
      */
     fun installeer(uitgave: Uitgave, voortgang: (Int) -> Unit) {
-        val installateur = context.packageManager.packageInstaller
-        // Resten van een vorige, afgebroken poging opruimen.
-        installateur.mySessions.forEach { runCatching { installateur.abandonSession(it.sessionId) } }
-
         val wensen = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         wensen.setAppPackageName(context.packageName)
         wensen.setSize(uitgave.grootte)
         if (Build.VERSION.SDK_INT >= 31) {
             wensen.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
-        val nummer = installateur.createSession(wensen)
-        try {
-            installateur.openSession(nummer).use { sessie ->
-                open("$basis/download/v${uitgave.nummer}/thuis.apk") { verbinding ->
-                    val rekenaar = MessageDigest.getInstance("SHA-256")
-                    var klaar = 0L
-                    sessie.openWrite("thuis.apk", 0, uitgave.grootte).use { uit ->
-                        verbinding.inputStream.use { bron ->
-                            val buffer = ByteArray(32 * 1024)
-                            var gemeld = -1
-                            while (true) {
-                                val n = bron.read(buffer)
-                                if (n < 0) break
-                                klaar += n
-                                if (klaar > uitgave.grootte) throw Kapot()
-                                rekenaar.update(buffer, 0, n)
-                                uit.write(buffer, 0, n)
-                                val tien = (klaar * 10 / uitgave.grootte).toInt()
-                                if (tien != gemeld) { gemeld = tien; voortgang(tien * 10) }
-                            }
+        Installatie.doe(context, wensen, null) { sessie ->
+            open("$basis/download/v${uitgave.nummer}/thuis.apk") { verbinding ->
+                val rekenaar = MessageDigest.getInstance("SHA-256")
+                var klaar = 0L
+                sessie.openWrite("thuis.apk", 0, uitgave.grootte).use { uit ->
+                    verbinding.inputStream.use { bron ->
+                        val buffer = ByteArray(32 * 1024)
+                        var gemeld = -1
+                        while (true) {
+                            val n = bron.read(buffer)
+                            if (n < 0) break
+                            klaar += n
+                            if (klaar > uitgave.grootte) throw Kapot()
+                            rekenaar.update(buffer, 0, n)
+                            uit.write(buffer, 0, n)
+                            val tien = (klaar * 10 / uitgave.grootte).toInt()
+                            if (tien != gemeld) { gemeld = tien; voortgang(tien * 10) }
                         }
-                        sessie.fsync(uit)
                     }
-                    val controle = rekenaar.digest().joinToString("") { "%02x".format(it) }
-                    if (klaar != uitgave.grootte || controle != uitgave.controle) throw Kapot()
+                    sessie.fsync(uit)
                 }
-                val vlaggen = PendingIntent.FLAG_UPDATE_CURRENT or
-                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                val antwoord = PendingIntent.getBroadcast(
-                    context, nummer, Intent(context, InstallatieOntvanger::class.java), vlaggen,
-                )
-                sessie.commit(antwoord.intentSender)
+                val controle = rekenaar.digest().joinToString("") { "%02x".format(it) }
+                if (klaar != uitgave.grootte || controle != uitgave.controle) throw Kapot()
             }
-        } catch (e: Exception) {
-            runCatching { installateur.abandonSession(nummer) }
-            throw e
         }
     }
 
@@ -142,30 +126,64 @@ class Bijwerker(private val context: Context) {
     }
 }
 
+/** Geeft een app aan Android om te installeren. Gebruikt voor Thuis zelf en voor andere apps. */
+object Installatie {
+    const val NAAM = "naam"
+
+    /** [schrijf] zet de app klaar. Gaat dat mis, dan ruimen we alles op en is er niets veranderd. */
+    fun doe(context: Context, wensen: PackageInstaller.SessionParams, naam: String?, schrijf: (PackageInstaller.Session) -> Unit) {
+        val installateur = context.packageManager.packageInstaller
+        // Resten van een vorige, afgebroken poging opruimen.
+        installateur.mySessions.forEach { runCatching { installateur.abandonSession(it.sessionId) } }
+        val nummer = installateur.createSession(wensen)
+        try {
+            installateur.openSession(nummer).use { sessie ->
+                schrijf(sessie)
+                val vlaggen = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val antwoord = PendingIntent.getBroadcast(
+                    context, nummer, Intent(context, InstallatieOntvanger::class.java).putExtra(NAAM, naam), vlaggen,
+                )
+                sessie.commit(antwoord.intentSender)
+            }
+        } catch (e: Exception) {
+            runCatching { installateur.abandonSession(nummer) }
+            throw e
+        }
+    }
+}
+
 /** Hier vertelt Android hoe het installeren gaat. */
 class InstallatieOntvanger : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val staat = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        // Geen naam betekent: het gaat om Thuis zelf.
+        val naam = intent.getStringExtra(Installatie.NAAM)
         if (staat == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val vraag = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
             if (runCatching { context.startActivity(vraag.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
-                meld(R.string.versie_mislukt)
+                meld(PackageInstaller.STATUS_FAILURE, naam)
             }
             return
         }
-        when (staat) {
-            PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_FAILURE_ABORTED -> meld(R.string.versie_gestopt)
-            PackageInstaller.STATUS_FAILURE_STORAGE -> meld(R.string.versie_geen_ruimte)
-            else -> meld(R.string.versie_mislukt)
-        }
+        meld(staat, naam)
     }
 
-    private fun meld(tekst: Int) = Handler(Looper.getMainLooper()).post { luisteraar?.invoke(tekst) }
+    private fun meld(staat: Int, naam: String?) {
+        val tekst = when (staat) {
+            PackageInstaller.STATUS_SUCCESS -> if (naam == null) return else R.string.app_klaar
+            PackageInstaller.STATUS_FAILURE_ABORTED -> if (naam == null) R.string.versie_gestopt else R.string.app_gestopt
+            PackageInstaller.STATUS_FAILURE_STORAGE -> R.string.versie_geen_ruimte
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> if (naam == null) R.string.versie_mislukt else R.string.app_botst
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> if (naam == null) R.string.versie_mislukt else R.string.app_past_niet
+            else -> if (naam == null) R.string.versie_mislukt else R.string.app_mislukt
+        }
+        Handler(Looper.getMainLooper()).post { luisteraar?.invoke(tekst, naam) }
+    }
 
     companion object {
         /** Het open scherm van Thuis, of null als dat er niet is. */
-        var luisteraar: ((Int) -> Unit)? = null
+        var luisteraar: ((tekst: Int, naam: String?) -> Unit)? = null
     }
 }
